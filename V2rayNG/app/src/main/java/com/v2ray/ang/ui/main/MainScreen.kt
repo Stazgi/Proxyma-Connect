@@ -226,33 +226,41 @@ fun MainScreen(
                         }
                     }
                 }
-
+                
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
                 if (trimmedDecoded.startsWith("[")) {
                     val arr = org.json.JSONArray(trimmedDecoded)
                     for (i in 0 until arr.length()) {
-                        val itemJson = arr.optJSONObject(i)?.toString() ?: continue
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = itemJson,
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val remarks = obj.optString("remarks", "").ifBlank { "Локация #${i + 1}" }
+                        val res = AngConfigManager.importCustomConfigServer(
+                            server = obj.toString(),
                             subid = targetGroupId,
+                            remarks = remarks,
                             append = true
                         )
-                        totalImported += c
+                        if (res == 0) totalImported++
                     }
+                } else if (trimmedDecoded.startsWith("{")) {
+                    val obj = org.json.JSONObject(trimmedDecoded)
+                    val remarks = obj.optString("remarks", "").ifBlank { "Сервер JSON" }
+                    val res = AngConfigManager.importCustomConfigServer(
+                        server = obj.toString(),
+                        subid = targetGroupId,
+                        remarks = remarks,
+                        append = true
+                    )
+                    if (res == 0) totalImported++
                 } else {
-                    val payloadToImport = if (trimmedDecoded.startsWith("{")) {
-                        trimmedDecoded
-                    } else {
-                        trimmedDecoded.lineSequence()
-                            .map { it.trim() }
-                            .filter { line ->
-                                val l = line.lowercase()
-                                directSchemes.any { l.startsWith(it) }
-                            }
-                            .joinToString("\n")
-                    }
+                    val payloadToImport = trimmedDecoded.lineSequence()
+                        .map { it.trim() }
+                        .filter { line ->
+                            val l = line.lowercase()
+                            directSchemes.any { l.startsWith(it) }
+                        }
+                        .joinToString("\n")
 
                     if (payloadToImport.isNotEmpty()) {
                         val (c, _) = AngConfigManager.importBatchConfig(
@@ -263,7 +271,7 @@ fun MainScreen(
                         totalImported += c
                     }
                 }
-
+                
                 if (totalImported > 0) {
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
