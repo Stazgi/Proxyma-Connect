@@ -195,7 +195,7 @@ fun MainScreen(
         if (cleanKey.isEmpty()) return
         MmkvManager.encodeSettings("proxyma_last_key", cleanKey)
 
-        val targetGroupId = uiState.selectedGroupId
+        val targetGroupId = activeGroup?.id ?: uiState.selectedGroupId
 
         scope.launch(Dispatchers.IO) {
             try {
