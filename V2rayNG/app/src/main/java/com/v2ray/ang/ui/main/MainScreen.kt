@@ -188,9 +188,9 @@ fun MainScreen(
     var hasAcceptedDisclosure by remember {
         mutableStateOf(MmkvManager.decodeSettingsBool("vpn_disclosure_accepted", false))
     }
-
-        fun activateKey(rawUuid: String) {
-        val cleanKey = rawUuid.trim()
+    
+    fun activateKey(rawUuid: String) {
+    val cleanKey = rawUuid.trim()
         if (cleanKey.isEmpty()) return
         MmkvManager.encodeSettings("proxyma_last_key", cleanKey)
 
@@ -227,25 +227,31 @@ fun MainScreen(
                     }
                 }
 
-                val cleanConfigs = decodedText.lineSequence()
-                    .map { it.trim() }
-                    .filter { line ->
-                        val l = line.lowercase()
-                        directSchemes.any { l.startsWith(it) }
-                    }
-                    .joinToString("\n")
+                val trimmedDecoded = decodedText.trim()
+                val payloadToImport = if (trimmedDecoded.startsWith("{") || trimmedDecoded.startsWith("[")) {
+                    trimmedDecoded
+                } else {
+                    trimmedDecoded.lineSequence()
+                        .map { it.trim() }
+                        .filter { line ->
+                            val l = line.lowercase()
+                            directSchemes.any { l.startsWith(it) }
+                        }
+                        .joinToString("\n")
+                }
 
-                if (cleanConfigs.isNotEmpty()) {
+                if (payloadToImport.isNotEmpty()) {
                     val (count, _) = AngConfigManager.importBatchConfig(
-                        server = cleanConfigs,
+                        server = payloadToImport,
                         subid = targetGroupId,
                         append = true
                     )
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
+                        val msg = if (count > 0) "Добавлено локаций: $count" else "Конфигурация добавлена"
                         android.widget.Toast.makeText(
                             context,
-                            "Добавлено локаций: $count",
+                            msg,
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -276,8 +282,8 @@ fun MainScreen(
                 }
             }
         }
-    }
-        
+     }
+           
     val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
     LaunchedEffect(incomingKey) {
