@@ -72,7 +72,7 @@ private fun fetchSubscription(
     deviceModel: String,
     osVersion: String
 ): String {
-    val connection = URL(url).openConnection() as HttpsURLConnection
+    val connection = URL(url).openConnection() as java.net.HttpURLConnection
     try {
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
@@ -189,7 +189,7 @@ fun MainScreen(
         mutableStateOf(MmkvManager.decodeSettingsBool("vpn_disclosure_accepted", false))
     }
 
-    fun activateKey(rawUuid: String) {
+        fun activateKey(rawUuid: String) {
         val cleanKey = rawUuid.trim()
         if (cleanKey.isEmpty()) return
         MmkvManager.encodeSettings("proxyma_last_key", cleanKey)
@@ -198,28 +198,40 @@ fun MainScreen(
 
         scope.launch(Dispatchers.IO) {
             try {
-                val decodedText = if (cleanKey.startsWith("http", ignoreCase = true)) {
-                    fetchSubscription(cleanKey, deviceHwid, deviceModel, osVersion)
-                } else {
-                    val subId = cleanKey.take(16)
-                    if (subId == cleanKey) {
-                        fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
-                    } else {
-                        try {
-                            fetchSubscription("$PROXYMA_SUB_BASE_URL$subId", deviceHwid, deviceModel, osVersion)
-                        } catch (_: Exception) {
+                val directSchemes = listOf(
+                    "vless://", "vmess://", "trojan://", "ss://",
+                    "hy2://", "hysteria2://", "wireguard://", "tuic://", "socks://"
+                )
+                val isDirectLink = cleanKey.lines().any { line ->
+                    val l = line.trim().lowercase()
+                    directSchemes.any { l.startsWith(it) }
+                }
+
+                val decodedText = when {
+                    isDirectLink -> cleanKey
+                    cleanKey.startsWith("http://", ignoreCase = true) ||
+                        cleanKey.startsWith("https://", ignoreCase = true) -> {
+                        fetchSubscription(cleanKey, deviceHwid, deviceModel, osVersion)
+                    }
+                    else -> {
+                        val subId = cleanKey.take(16)
+                        if (subId == cleanKey) {
                             fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
+                        } else {
+                            try {
+                                fetchSubscription("$PROXYMA_SUB_BASE_URL$subId", deviceHwid, deviceModel, osVersion)
+                            } catch (_: Exception) {
+                                fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
+                            }
                         }
                     }
                 }
 
                 val cleanConfigs = decodedText.lineSequence()
                     .map { it.trim() }
-                    .filter {
-                        it.startsWith("vless://") ||
-                            it.startsWith("vmess://") ||
-                            it.startsWith("trojan://") ||
-                            it.startsWith("ss://")
+                    .filter { line ->
+                        val l = line.lowercase()
+                        directSchemes.any { l.startsWith(it) }
                     }
                     .joinToString("\n")
 
@@ -227,13 +239,13 @@ fun MainScreen(
                     val (count, _) = AngConfigManager.importBatchConfig(
                         server = cleanConfigs,
                         subid = targetGroupId,
-                        append = false
+                        append = true
                     )
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
                         android.widget.Toast.makeText(
                             context,
-                            "Обновлено локаций: $count",
+                            "Добавлено локаций: $count",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -265,6 +277,7 @@ fun MainScreen(
             }
         }
     }
+        
     val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
     LaunchedEffect(incomingKey) {
