@@ -234,25 +234,20 @@ fun MainScreen(
                     val arr = org.json.JSONArray(trimmedDecoded)
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
-                        val remarks = obj.optString("remarks", "").ifBlank { "Локация #${i + 1}" }
-                        val res = AngConfigManager.importCustomConfigServer(
+                        val (c, _) = AngConfigManager.importBatchConfig(
                             server = obj.toString(),
                             subid = targetGroupId,
-                            remarks = remarks,
                             append = true
                         )
-                        if (res == 0) totalImported++
+                        totalImported += c
                     }
                 } else if (trimmedDecoded.startsWith("{")) {
-                    val obj = org.json.JSONObject(trimmedDecoded)
-                    val remarks = obj.optString("remarks", "").ifBlank { "Сервер JSON" }
-                    val res = AngConfigManager.importCustomConfigServer(
-                        server = obj.toString(),
+                    val (c, _) = AngConfigManager.importBatchConfig(
+                        server = trimmedDecoded,
                         subid = targetGroupId,
-                        remarks = remarks,
                         append = true
                     )
-                    if (res == 0) totalImported++
+                    totalImported += c
                 } else {
                     val payloadToImport = trimmedDecoded.lineSequence()
                         .map { it.trim() }
