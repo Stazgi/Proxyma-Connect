@@ -76,13 +76,14 @@ private fun fetchSubscription(
     try {
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
-        connection.setRequestProperty("User-Agent", "v2rayNG/1.9.0")
+        val ua = if (url.contains("proxymavpn")) "v2rayNG/1.9.0" else "Happ/2.0.0"
+        connection.setRequestProperty("User-Agent", ua)
         connection.setRequestProperty("Accept-Encoding", "gzip")
         connection.setRequestProperty("X-HWID", deviceHwid)
         connection.setRequestProperty("X-Device-Model", deviceModel)
         connection.setRequestProperty("X-Device-OS", "Android")
         connection.setRequestProperty("X-Ver-OS", osVersion)
-
+        
         val inputStream = connection.inputStream
         val contentEncoding = connection.contentEncoding
         val userInfoHeader = connection.getHeaderField("Subscription-Userinfo").orEmpty()
