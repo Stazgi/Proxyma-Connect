@@ -228,30 +228,48 @@ fun MainScreen(
                 }
 
                 val trimmedDecoded = decodedText.trim()
-                val payloadToImport = if (trimmedDecoded.startsWith("{") || trimmedDecoded.startsWith("[")) {
-                    trimmedDecoded
+                var totalImported = 0
+
+                if (trimmedDecoded.startsWith("[")) {
+                    val arr = org.json.JSONArray(trimmedDecoded)
+                    for (i in 0 until arr.length()) {
+                        val itemJson = arr.optJSONObject(i)?.toString() ?: continue
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = itemJson,
+                            subid = targetGroupId,
+                            append = true
+                        )
+                        totalImported += c
+                    }
                 } else {
-                    trimmedDecoded.lineSequence()
-                        .map { it.trim() }
-                        .filter { line ->
-                            val l = line.lowercase()
-                            directSchemes.any { l.startsWith(it) }
-                        }
-                        .joinToString("\n")
+                    val payloadToImport = if (trimmedDecoded.startsWith("{")) {
+                        trimmedDecoded
+                    } else {
+                        trimmedDecoded.lineSequence()
+                            .map { it.trim() }
+                            .filter { line ->
+                                val l = line.lowercase()
+                                directSchemes.any { l.startsWith(it) }
+                            }
+                            .joinToString("\n")
+                    }
+
+                    if (payloadToImport.isNotEmpty()) {
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = payloadToImport,
+                            subid = targetGroupId,
+                            append = true
+                        )
+                        totalImported += c
+                    }
                 }
 
-                if (payloadToImport.isNotEmpty()) {
-                    val (count, _) = AngConfigManager.importBatchConfig(
-                        server = payloadToImport,
-                        subid = targetGroupId,
-                        append = true
-                    )
+                if (totalImported > 0) {
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
-                        val msg = if (count > 0) "Добавлено локаций: $count" else "Конфигурация добавлена"
                         android.widget.Toast.makeText(
                             context,
-                            msg,
+                            "Добавлено локаций: $totalImported",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -264,6 +282,7 @@ fun MainScreen(
                         ).show()
                     }
                 }
+                
             } catch (e: FileNotFoundException) {
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(
