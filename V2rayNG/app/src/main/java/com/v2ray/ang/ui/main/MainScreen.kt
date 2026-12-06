@@ -63,11 +63,14 @@ import java.util.Locale
 
 private val PROXYMA_SUB_BASE_URL = com.v2ray.ang.BuildConfig.SUB_BASE_URL
 private const val TELEGRAM_BOT_DEEP_LINK = "tg://resolve?domain=ProxymaVPN_robot&start=app_login"
-private const val TELEGRAM_BOT_URL = "https://t.me"
-private const val PRIVACY_POLICY_URL = "https://github.com"
+private const val TELEGRAM_BOT_URL = "https://t.me/ProxymaVPN_robot"
+private const val PRIVACY_POLICY_URL = "https://github.com/Stazgi/Proxyma-Connect/blob/master/PRIVACY.md"
 
 private val AccentIndigo = Color(0xFF6366F1)
 private val ConnectedGreen = Color(0xFF10B981)
+private const val FULL_TELEGRAM_BOT_URL = "https://t.me/ProxymaVPN_robot"
+private const val FULL_PRIVACY_POLICY_URL = "https://github.com/Stazgi/Proxyma-Connect/blob/master/PRIVACY.md"
+
 private fun fetchSubscription(
     url: String,
     deviceHwid: String,
@@ -156,12 +159,13 @@ fun MainScreen(
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val groups = uiState.groups
     val activeGroup = groups.firstOrNull { it.id == uiState.selectedGroupId } ?: groups.firstOrNull()
-        val allServersState = if (activeGroup != null) {
+    val activeServersState = if (activeGroup != null) {
         mainViewModel.serversForGroup(activeGroup.id).collectAsStateWithLifecycle()
     } else {
         remember { mutableStateOf(emptyList()) }
     }
-    val allServers = allServersState.value
+    val allServers = activeServersState.value
+
     val isRunning = uiState.isRunning
     val selectedGuid = uiState.selectedGuid
     val statusText = mainViewModel.formatStatus(uiState.status)
@@ -174,6 +178,7 @@ fun MainScreen(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val deviceHwid = remember {
         android.provider.Settings.Secure.getString(
             context.contentResolver,
@@ -209,6 +214,7 @@ fun MainScreen(
                 val isExternalUrl = cleanKey.startsWith("http://", ignoreCase = true) ||
                     cleanKey.startsWith("https://", ignoreCase = true) ||
                     (cleanKey.contains(".") && cleanKey.contains("/"))
+
                                     val (decodedText, importGroupId) = when {
                     isDirectLink -> Pair(cleanKey, targetGroupId)
                     isExternalUrl -> {
@@ -222,7 +228,7 @@ fun MainScreen(
                         } else {
                             val newId = Utils.getUuid()
                             val subItem = SubscriptionItem(
-                                remarks = android.net.Uri.parse(fullUrl).host ?: "Подписка",
+                                remarks = if (fullUrl.contains("proxymavpn")) "ProxymaVPN | Подписка" else (android.net.Uri.parse(fullUrl).host ?: "Подписка"),
                                 url = fullUrl
                             )
                             MmkvManager.encodeSubscription(newId, subItem)
@@ -232,6 +238,19 @@ fun MainScreen(
                     }
                     else -> {
                         MmkvManager.encodeSettings("proxyma_last_key", cleanKey)
+                        val existingProxyma = MmkvManager.decodeSubscriptions().find {
+                            it.subscription.remarks.contains("Proxyma", ignoreCase = true) || it.subscription.url.contains("proxymavpn")
+                        }
+                        val proxymaId = if (existingProxyma != null) {
+                            existingProxyma.guid
+                        } else {
+                            val newId = Utils.getUuid()
+                            MmkvManager.encodeSubscription(
+                                newId,
+                                SubscriptionItem(remarks = "ProxymaVPN | Подписка", url = "$PROXYMA_SUB_BASE_URL${cleanKey.take(16)}")
+                            )
+                            newId
+                        }
                         val subId = cleanKey.take(16)
                         val text = if (subId == cleanKey) {
                             fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
@@ -242,24 +261,24 @@ fun MainScreen(
                                 fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
                             }
                         }
-                        Pair(text, targetGroupId)
+                        Pair(text, proxymaId)
                     }
                 }
 
-var finalGroupId = importGroupId
-if (finalGroupId.isEmpty()) {
-    val existingDefault = MmkvManager.decodeSubscriptions().firstOrNull()
-    finalGroupId = if (existingDefault != null) {
-        existingDefault.guid
-    } else {
-        val newId = Utils.getUuid()
-        MmkvManager.encodeSubscription(
-            newId,
-            SubscriptionItem(remarks = "Конфигурация Proxyma", url = "")
-        )
-        newId
-    }
-}
+                var finalGroupId = importGroupId
+                if (finalGroupId.isEmpty()) {
+                    val existingDefault = MmkvManager.decodeSubscriptions().firstOrNull()
+                    finalGroupId = if (existingDefault != null) {
+                        existingDefault.guid
+                    } else {
+                        val newId = Utils.getUuid()
+                        MmkvManager.encodeSubscription(
+                            newId,
+                            SubscriptionItem(remarks = "ProxymaVPN | Подписка", url = "")
+                        )
+                        newId
+                    }
+                }
 
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
@@ -271,7 +290,7 @@ if (finalGroupId.isEmpty()) {
                         val (c, _) = AngConfigManager.importBatchConfig(
                             server = obj.toString(),
                             subid = finalGroupId,
-                            append = (i > 0) || !isExternalUrl
+                            append = (i > 0)
                         )
                         totalImported += c
                     }
@@ -279,7 +298,7 @@ if (finalGroupId.isEmpty()) {
                     val (c, _) = AngConfigManager.importBatchConfig(
                         server = trimmedDecoded,
                         subid = finalGroupId,
-                        append = !isExternalUrl
+                        append = false
                     )
                     totalImported += c
                 } else {
@@ -339,6 +358,7 @@ if (finalGroupId.isEmpty()) {
             }
         }
     }
+
         val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
     LaunchedEffect(incomingKey) {
@@ -385,12 +405,8 @@ if (finalGroupId.isEmpty()) {
                 showVpnDisclosure = false
                 onAction(MainAction.ToggleService)
             },
-            onDecline = {
-                showVpnDisclosure = false
-            },
-            onOpenPrivacy = {
-                Utils.openUri(context, PRIVACY_POLICY_URL)
-            }
+            onDecline = { showVpnDisclosure = false },
+            onOpenPrivacy = { Utils.openUri(context, FULL_PRIVACY_POLICY_URL) }
         )
     }
 
@@ -427,81 +443,33 @@ if (finalGroupId.isEmpty()) {
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "P",
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        Text("P", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = "Proxyma Connect",
-                            color = ProxymaTheme.colors.textPrimary,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Защищённый туннель",
-                            color = ProxymaTheme.colors.accentCyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Text("Proxyma Connect", color = ProxymaTheme.colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text("Защищённый туннель", color = ProxymaTheme.colors.accentCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                 }
 
                 Row {
                     IconButton(onClick = { showKeyDialog = true }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_add_24dp),
-                            contentDescription = "Ключ доступа",
-                            tint = ProxymaTheme.colors.textPrimary
-                        )
+                        Icon(painter = painterResource(R.drawable.ic_add_24dp), contentDescription = "Добавить", tint = ProxymaTheme.colors.textPrimary)
                     }
                     IconButton(onClick = { onNavigate(MainDestination.Settings) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings_24dp),
-                            contentDescription = "Настройки",
-                            tint = ProxymaTheme.colors.textPrimary
-                        )
+                        Icon(painter = painterResource(R.drawable.ic_settings_24dp), contentDescription = "Настройки", tint = ProxymaTheme.colors.textPrimary)
                     }
                 }
             }
-                        Spacer(modifier = Modifier.height(16.dp))
 
-                if (groups.isEmpty() && !isLoading) {
+            Spacer(modifier = Modifier.height(16.dp))
+                        if (allServers.isEmpty() && !isLoading) {
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
                 )
             } else {
-                SubscriptionStatusCard(
-                    groupRemarks = activeGroup?.remarks,
-                    isLoading = isLoading,
-                    onRefresh = {
-                        val savedKey = MmkvManager.decodeSettingsString("proxyma_last_key").orEmpty()
-                        if (savedKey.isNotEmpty()) {
-                            activateKey(savedKey)
-                        } else {
-                            showKeyDialog = true
-                        }
-                    },
-                    onDeleteSub = {
-                        MmkvManager.encodeSettings("proxyma_last_key", "")
-                        scope.launch(Dispatchers.IO) {
-                            MmkvManager.decodeSubscriptions().forEach { cache ->
-                                SettingsManager.removeSubscriptionWithDefault(cache.guid)
-                            }
-                            withContext(Dispatchers.Main) {
-                                onAction(MainAction.RemoveAllServers)
-                                onAction(MainAction.RefreshGroups)
-                            }
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 PowerConnectButton(
                     isRunning = isRunning,
@@ -517,7 +485,7 @@ if (finalGroupId.isEmpty()) {
                     onTestPing = { onAction(MainAction.TestCurrentServer) }
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
 
@@ -527,300 +495,168 @@ if (finalGroupId.isEmpty()) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Подписки и локации (${allServers.size})",
-                        color = ProxymaTheme.colors.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = "ТЕКУЩИЙ ПРОВАЙДЕР",
+                        color = ProxymaTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
                     )
                     TextButton(
                         onClick = { onAction(MainAction.TestRealAllServers) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text(
-                            text = "⚡ Проверить пинг",
-                            color = ProxymaTheme.colors.accentCyan,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Text("⚡ Проверить пинг", color = ProxymaTheme.colors.accentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (groups.isEmpty() && allServers.isEmpty() && !isLoading) {
-                        items(groups, key = { it.id }) { group ->
-                            val groupServers by mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle()
-                            val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
-                            val title = if (group.remarks.isBlank() || group.remarks.equals("Default", ignoreCase = true)) {
-                                "Конфигурация Proxyma"
-                            } else {
-                                group.remarks
-                            }
+                    items(groups, key = { it.id }) { group ->
+                        val groupServers by mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle()
+                        val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
+                        val title = if (group.remarks.isBlank() || group.remarks.equals("Default", ignoreCase = true)) {
+                            "ProxymaVPN | Подписка"
+                        } else {
+                            group.remarks
+                        }
+                        val isProxyma = title.contains("Proxyma", ignoreCase = true)
+                        val subInfo = if (isProxyma) MmkvManager.decodeSettingsString("proxyma_sub_info").orEmpty() else ""
 
-                            Surface(
-                                color = ProxymaTheme.colors.cardSurface,
-                                border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { expandedGroups[group.id] = !isExpanded },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                                contentDescription = null,
-                                                tint = ProxymaTheme.colors.accentCyan
+                        Surface(
+                            color = ProxymaTheme.colors.cardSurface,
+                            border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expandedGroups[group.id] = !isExpanded },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                                            contentDescription = null,
+                                            tint = ProxymaTheme.colors.accentCyan
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = title,
+                                                color = ProxymaTheme.colors.textPrimary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Column {
-                                                Text(
-                                                    text = title,
-                                                    color = ProxymaTheme.colors.textPrimary,
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "Локаций: ${groupServers.size}",
-                                                    color = ProxymaTheme.colors.textSecondary,
-                                                    fontSize = 12.sp
-                                                )
-                                            }
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(
-                                                onClick = { onAction(MainAction.UpdateGroupSubscription(group.id)) },
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Refresh,
-                                                    contentDescription = "Обновить",
-                                                    tint = ProxymaTheme.colors.accentCyan,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                            if (groups.size > 1) {
-                                                IconButton(
-                                                    onClick = {
-                                                        scope.launch(Dispatchers.IO) {
-                                                            SettingsManager.removeSubscriptionWithDefault(group.id)
-                                                            withContext(Dispatchers.Main) {
-                                                                onAction(MainAction.RefreshGroups)
-                                                            }
-                                                        }
-                                                    },
-                                                    modifier = Modifier.size(34.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Close,
-                                                        contentDescription = "Удалить",
-                                                        tint = Color(0xFFEF4444),
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
+                                            Text(
+                                                text = if (subInfo.isNotEmpty()) subInfo else "Локаций: ${groupServers.size}",
+                                                color = ProxymaTheme.colors.textSecondary,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
 
-                                    if (isExpanded) {
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            groupServers.forEach { server ->
-                                                val isSelected = server.guid == selectedGuid
-                                                ServerLocationCard(
-                                                    name = server.profile.remarks.ifBlank { "Сервер Proxyma" },
-                                                    protocol = server.profile.configType.name,
-                                                    delayMillis = server.testDelayMillis,
-                                                    isSelected = isSelected,
-                                                    onClick = { onAction(MainAction.SelectServer(server.guid)) }
-                                                )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        IconButton(
+                                            onClick = {
+                                                if (isProxyma) {
+                                                    val saved = MmkvManager.decodeSettingsString("proxyma_last_key").orEmpty()
+                                                    if (saved.isNotEmpty()) activateKey(saved) else onAction(MainAction.UpdateGroupSubscription(group.id))
+                                                } else {
+                                                    onAction(MainAction.UpdateGroupSubscription(group.id))
+                                                }
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = "Обновить", tint = ProxymaTheme.colors.accentCyan, modifier = Modifier.size(18.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (isProxyma) MmkvManager.encodeSettings("proxyma_last_key", "")
+                                                scope.launch(Dispatchers.IO) {
+                                                    SettingsManager.removeSubscriptionWithDefault(group.id)
+                                                    if (groups.size <= 1) {
+                                                        MmkvManager.removeAllServer()
+                                                    }
+                                                    withContext(Dispatchers.Main) {
+                                                        onAction(MainAction.RefreshGroups)
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Удалить", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+
+                                if (isExpanded) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        groupServers.forEach { server ->
+                                            val isSelected = server.guid == selectedGuid
+                                            val protoLabel = remember(server.profile) {
+                                                val raw = server.profile.configType.name
+                                                if (raw.equals("CUSTOM", ignoreCase = true)) {
+                                                    val desc = server.profile.description.orEmpty()
+                                                    if (desc.contains("ws", ignoreCase = true)) "VLESS • WS • TLS • JSON"
+                                                    else "VLESS • TCP • REALITY • JSON"
+                                                } else {
+                                                    raw.uppercase()
+                                                }
                                             }
+                                            ServerLocationCard(
+                                                name = server.profile.remarks.ifBlank { "Сервер Proxyma" },
+                                                protocol = protoLabel,
+                                                delayMillis = server.testDelayMillis,
+                                                isSelected = isSelected,
+                                                onClick = { onAction(MainAction.SelectServer(server.guid)) }
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                    } else {
-                        items(allServers, key = { it.guid }) { server ->
-                            val isSelected = server.guid == selectedGuid
-                            ServerLocationCard(
-                                name = server.profile.remarks.ifBlank { "Сервер Proxyma" },
-                                protocol = server.profile.configType.name,
-                                delayMillis = server.testDelayMillis,
-                                isSelected = isSelected,
-                                onClick = { onAction(MainAction.SelectServer(server.guid)) }
-                            )
-                        }
                     }
                 }
-            }
-        }
-    }
-}
-@Composable
-private fun SubscriptionStatusCard(
-    groupRemarks: String?,
-    isLoading: Boolean,
-    onRefresh: () -> Unit,
-    onDeleteSub: () -> Unit
-) {
-    val title = if (groupRemarks.isNullOrBlank() || groupRemarks.equals("Default", ignoreCase = true)) {
-        "Конфигурация Proxyma"
-    } else {
-        groupRemarks
-    }
 
-    val subInfo = MmkvManager.decodeSettingsString("proxyma_sub_info")
-        .orEmpty()
-        .ifBlank { "Ключ активен • Нажмите обновить для проверки" }
+                Spacer(modifier = Modifier.height(10.dp))
 
-    val progressFraction = remember(subInfo) {
-        val match = Regex("""([0-9]+(?:\.[0-9]+)?)\s*из\s*([0-9]+(?:\.[0-9]+)?)""").find(subInfo)
-        if (match != null) {
-            val left = match.groupValues[1].toFloatOrNull() ?: 0f
-            val total = match.groupValues[2].toFloatOrNull() ?: 0f
-            if (total > 0f) (left / total).coerceIn(0f, 1f) else null
-        } else {
-            null
-        }
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = ProxymaTheme.colors.cardSurface,
-        border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ProxymaTheme.colors.accentCyan.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
+                    Button(
+                        onClick = { showKeyDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = ProxymaTheme.colors.cardSurface),
+                        border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(46.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = null,
-                            tint = ProxymaTheme.colors.accentCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Text("+ Добавить", color = ProxymaTheme.colors.accentCyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            color = ProxymaTheme.colors.textPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = subInfo,
-                            color = ProxymaTheme.colors.textSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = !isLoading) { onRefresh() },
-                        shape = CircleShape,
-                        color = ProxymaTheme.colors.bgTop.copy(alpha = 0.7f),
-                        border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder)
+                    Button(
+                        onClick = {
+                            clipboard.getText()?.text?.let { activateKey(it) }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ProxymaTheme.colors.cardSurface),
+                        border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(46.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (isLoading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = ProxymaTheme.colors.accentCyan,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Обновить подписку",
-                                    tint = ProxymaTheme.colors.accentCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
+                        Text("📋 Вставить", color = ProxymaTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-
-                    Surface(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .clickable { onDeleteSub() },
-                        shape = CircleShape,
-                        color = Color(0xFFEF4444).copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.3f))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Выйти",
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (progressFraction != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(ProxymaTheme.colors.bgTop)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progressFraction)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(ProxymaTheme.colors.accentCyan, ConnectedGreen)
-                                )
-                            )
-                    )
                 }
             }
         }
@@ -875,7 +711,7 @@ private fun EmptyActivationCard(
                             )
                             context.startActivity(intent)
                         } catch (_: Exception) {
-                            Utils.openUri(context, TELEGRAM_BOT_URL)
+                            Utils.openUri(context, FULL_TELEGRAM_BOT_URL)
                         }
                     },
                     modifier = Modifier
@@ -965,7 +801,7 @@ private fun EmptyActivationCard(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 TextButton(
-                    onClick = { Utils.openUri(context, PRIVACY_POLICY_URL) }
+                    onClick = { Utils.openUri(context, FULL_PRIVACY_POLICY_URL) }
                 ) {
                     Text(
                         text = "Политика конфиденциальности",
@@ -1148,6 +984,7 @@ private fun PowerConnectButton(
         }
     }
 }
+
 @Composable
 private fun ServerLocationCard(
     name: String,
@@ -1231,7 +1068,6 @@ private fun ServerLocationCard(
         }
     }
 }
-
 @Composable
 private fun KeyInputDialog(
     isLoading: Boolean,
@@ -1241,6 +1077,7 @@ private fun KeyInputDialog(
 ) {
     var keyText by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1254,22 +1091,34 @@ private fun KeyInputDialog(
         },
         text = {
             Column {
-                Text(
-                    "Вставьте ключ (UUID), ссылку на подписку (https://...) или отсканируйте QR-код:",
-                    color = ProxymaTheme.colors.textSecondary,
-                    fontSize = 13.sp
-                )
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(TELEGRAM_BOT_DEEP_LINK))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            Utils.openUri(context, FULL_TELEGRAM_BOT_URL)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ProxymaTheme.colors.accentCyan)
+                ) {
+                    Text("✈ Войти через Telegram", color = ProxymaTheme.colors.accentCyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    "Или вставьте ключ (UUID), ссылку (https://...) или QR-код:",
+                    color = ProxymaTheme.colors.textSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = keyText,
                     onValueChange = { keyText = it },
                     singleLine = true,
                     placeholder = {
-                        Text(
-                            "UUID или https://...",
-                            color = ProxymaTheme.colors.textSecondary,
-                            fontSize = 12.sp
-                        )
+                        Text("UUID или https://...", color = ProxymaTheme.colors.textSecondary, fontSize = 12.sp)
                     },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = ProxymaTheme.colors.textPrimary,
