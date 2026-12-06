@@ -156,8 +156,12 @@ fun MainScreen(
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val groups = uiState.groups
     val activeGroup = groups.firstOrNull { it.id == uiState.selectedGroupId } ?: groups.firstOrNull()
-    val allServersState = mainViewModel.serversForGroup("").collectAsStateWithLifecycle()
-    val allServers = allServersState.value
+    val allServersState = if (activeGroup != null) {
+    mainViewModel.serversForGroup(activeGroup.id).collectAsStateWithLifecycle()
+} else {
+    mainViewModel.serversForGroup("").collectAsStateWithLifecycle()
+}
+val allServers = allServersState.value
 
     val isRunning = uiState.isRunning
     val selectedGuid = uiState.selectedGuid
@@ -533,7 +537,7 @@ fun MainScreen(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (groups.isNotEmpty()) {
+                    if (groups.isEmpty() && allServers.isEmpty() && !isLoading) {
                         items(groups, key = { it.id }) { group ->
                             val groupServers by mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle()
                             val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
