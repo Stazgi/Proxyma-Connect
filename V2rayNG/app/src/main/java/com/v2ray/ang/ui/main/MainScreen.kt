@@ -664,12 +664,14 @@ fun MainScreen(
                         modifier = Modifier.weight(1f).height(46.dp)
                     ) {
                         Text("📋 Вставить", color = ProxymaTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                      }
+                   }
                 }
-            }
-        }
+             }
+          }
+       }
     }
-}
+
 @Composable
 private fun EmptyActivationCard(
     onScanQr: () -> Unit,
