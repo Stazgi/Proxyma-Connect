@@ -341,7 +341,7 @@ fun MainScreen(
                             MmkvManager.encodeSettings("sub_info_$proxymaId", info)
                         }
                         MmkvManager.encodeSettings("sub_ratio_$proxymaId", (fetchRes.remainingRatio ?: -1f).toString())
-                                                Pair(fetchRes.payload, proxymaId)
+                        Pair(fetchRes.payload, proxymaId)
                     }
                 }
 
