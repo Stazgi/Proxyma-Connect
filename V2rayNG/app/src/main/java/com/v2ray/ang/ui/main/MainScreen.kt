@@ -105,7 +105,8 @@ private fun fetchSubscription(
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         val isProxyma = url.contains("proxymavpn", ignoreCase = true)
-        val ua = if (isProxyma) "v2rayNG/1.9.0" else "Happ/2.0.0"
+        connection.setRequestProperty("User-Agent", "Happ/2.0.0")
+        val ua = if (isProxyma) else "Happ/2.0.0"
         connection.setRequestProperty("User-Agent", ua)
         connection.setRequestProperty("Accept-Encoding", "gzip")
         connection.setRequestProperty("X-HWID", deviceHwid)
@@ -349,17 +350,13 @@ fun MainScreen(
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
-                if (trimmedDecoded.startsWith("[")) {
-                    val arr = org.json.JSONArray(trimmedDecoded)
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = obj.toString(),
-                            subid = finalGroupId,
-                            append = (i > 0)
-                        )
-                        totalImported += c
-                    }
+                                if (trimmedDecoded.startsWith("[")) {
+                    val (c, _) = AngConfigManager.importBatchConfig(
+                        server = trimmedDecoded,
+                        subid = finalGroupId,
+                        append = isDirectLink
+                    )
+                    totalImported += c
                 } else if (trimmedDecoded.startsWith("{")) {
                     val (c, _) = AngConfigManager.importBatchConfig(
                         server = trimmedDecoded,
