@@ -156,13 +156,12 @@ fun MainScreen(
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val groups = uiState.groups
     val activeGroup = groups.firstOrNull { it.id == uiState.selectedGroupId } ?: groups.firstOrNull()
-    val allServersState = if (activeGroup != null) {
-    mainViewModel.serversForGroup(activeGroup.id).collectAsStateWithLifecycle()
-} else {
-    mainViewModel.serversForGroup("").collectAsStateWithLifecycle()
-}
-val allServers = allServersState.value
-
+        val allServersState = if (activeGroup != null) {
+        mainViewModel.serversForGroup(activeGroup.id).collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(emptyList()) }
+    }
+    val allServers = allServersState.value
     val isRunning = uiState.isRunning
     val selectedGuid = uiState.selectedGuid
     val statusText = mainViewModel.formatStatus(uiState.status)
@@ -305,6 +304,7 @@ if (finalGroupId.isEmpty()) {
                 if (totalImported > 0) {
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
+                        onAction(MainAction.SelectGroup(finalGroupId))
                         android.widget.Toast.makeText(
                             context,
                             "Добавлено локаций: $totalImported",
@@ -470,7 +470,7 @@ if (finalGroupId.isEmpty()) {
             }
                         Spacer(modifier = Modifier.height(16.dp))
 
-            if (allServers.isEmpty() && !isLoading) {
+                if (groups.isEmpty() && !isLoading) {
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
@@ -750,8 +750,8 @@ private fun SubscriptionStatusCard(
                         )
                     }
                 }
-                                Spacer(modifier = Modifier.width(8.dp))
-
+                
+                Spacer(modifier = Modifier.width(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(
                         modifier = Modifier
