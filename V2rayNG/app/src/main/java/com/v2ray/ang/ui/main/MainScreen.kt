@@ -71,10 +71,12 @@ private val ConnectedGreen = Color(0xFF10B981)
 private const val FULL_TELEGRAM_BOT_URL = "https://t.me/ProxymaVPN_robot"
 private const val FULL_PRIVACY_POLICY_URL = "https://github.com/Stazgi/Proxyma-Connect/blob/master/PRIVACY.md"
 
+// 1. В начале файла обновите data class (около 74-й строки):
 private data class SubscriptionFetchResult(
     val payload: String,
     val title: String?,
-    val userInfoText: String?
+    val userInfoText: String?,
+    val remainingRatio: Float? = null
 )
 
 private fun decodeBase64Safe(raw: String): String {
@@ -143,14 +145,19 @@ private fun fetchSubscription(
             val expireSec = infoMap["expire"] ?: 0L
                         if (totalBytes > 0L || usedBytes > 0L || expireSec > 0L) {
                 val gbDiv = 1024.0 * 1024.0 * 1024.0
-                val trafficText = if (totalBytes > 0L) {
-                    val leftGb = (totalBytes - usedBytes).coerceAtLeast(0L) / gbDiv
-                    val totalGb = totalBytes / gbDiv
-                    String.format(Locale.US, "Остаток: %.2f из %.2f ГБ", leftGb, totalGb)
-                } else {
-                    val usedGb = usedBytes / gbDiv
-                    String.format(Locale.US, "Использовано: %.2f ГБ", usedGb)
-                }
+                // 2. Внутри fetchSubscription (около 153-й строки), где считается trafficText:
+val gbDiv = 1024.0 * 1024.0 * 1024.0
+var remainingRatio: Float? = null
+val trafficText = if (totalBytes > 0L) {
+    val leftBytes = (totalBytes - usedBytes).coerceAtLeast(0L)
+    val leftGb = leftBytes / gbDiv
+    val totalGb = totalBytes / gbDiv
+    remainingRatio = (leftBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+    String.format(Locale.US, "Остаток: %.2f из %.2f ГБ", leftGb, totalGb)
+} else {
+    val usedGb = usedBytes / gbDiv
+    String.format(Locale.US, "Использовано: %.2f ГБ", usedGb)
+}
 
                 val dateText = if (expireSec > 0L) {
                     val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
@@ -173,7 +180,7 @@ private fun fetchSubscription(
         return SubscriptionFetchResult(
             payload = payload,
             title = parsedTitle?.takeIf { it.isNotBlank() },
-            userInfoText = parsedUserInfo
+            remainingRatio = remainingRatio
         )
     } finally {
         connection.disconnect()
@@ -519,7 +526,7 @@ fun MainScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (groups.isEmpty() && allServers.isEmpty() && !isLoading) {
+            if (allServers.isEmpty() && !isLoading) {
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
