@@ -247,6 +247,21 @@ val allServers = allServersState.value
                     }
                 }
 
+var finalGroupId = importGroupId
+if (finalGroupId.isEmpty()) {
+    val existingDefault = MmkvManager.decodeSubscriptions().firstOrNull()
+    finalGroupId = if (existingDefault != null) {
+        existingDefault.guid
+    } else {
+        val newId = Utils.getUuid()
+        MmkvManager.encodeSubscription(
+            newId,
+            SubscriptionItem(remarks = "Конфигурация Proxyma", url = "")
+        )
+        newId
+    }
+}
+
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
@@ -256,7 +271,7 @@ val allServers = allServersState.value
                         val obj = arr.optJSONObject(i) ?: continue
                         val (c, _) = AngConfigManager.importBatchConfig(
                             server = obj.toString(),
-                            subid = importGroupId,
+                            subid = finalGroupId,
                             append = (i > 0) || !isExternalUrl
                         )
                         totalImported += c
@@ -264,7 +279,7 @@ val allServers = allServersState.value
                 } else if (trimmedDecoded.startsWith("{")) {
                     val (c, _) = AngConfigManager.importBatchConfig(
                         server = trimmedDecoded,
-                        subid = importGroupId,
+                        subid = finalGroupId,
                         append = !isExternalUrl
                     )
                     totalImported += c
@@ -280,7 +295,7 @@ val allServers = allServersState.value
                     if (payloadToImport.isNotEmpty()) {
                         val (c, _) = AngConfigManager.importBatchConfig(
                             server = payloadToImport,
-                            subid = importGroupId,
+                            subid = finalGroupId,
                             append = !isExternalUrl
                         )
                         totalImported += c
