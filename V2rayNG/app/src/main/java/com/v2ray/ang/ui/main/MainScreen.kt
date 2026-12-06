@@ -510,8 +510,8 @@ fun MainScreen(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                           LazyColumn(
+                           
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -636,10 +636,9 @@ fun MainScreen(
                             }
                         }
                     }
-                 }
-                           
-
-                Spacer(modifier = Modifier.height(10.dp))
+                }
+                
+               Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -670,7 +669,6 @@ fun MainScreen(
              }
           }
        }
-    }
 
 @Composable
 private fun EmptyActivationCard(
