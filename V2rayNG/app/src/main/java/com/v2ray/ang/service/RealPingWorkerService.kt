@@ -27,11 +27,14 @@ internal object RealPingExecutionLimiter {
     private val customConfigMutex = Mutex()
 
     suspend fun <T> run(configType: EConfigType, block: () -> T): T {
-        // Custom profiles bypass speed-test trimming and start complete Xray configs.
-        // Parallel teardown can abort the native probe process, so serialize their
-        // JNI measurements globally across batches.
         return if (configType == EConfigType.CUSTOM) {
-            customConfigMutex.withLock { block() }
+            customConfigMutex.withLock {
+                try {
+                    block()
+                } finally {
+                    kotlinx.coroutines.delay(150)
+                }
+            }
         } else {
             block()
         }
