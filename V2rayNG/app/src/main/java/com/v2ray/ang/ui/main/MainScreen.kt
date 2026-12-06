@@ -71,17 +71,39 @@ private val ConnectedGreen = Color(0xFF10B981)
 private const val FULL_TELEGRAM_BOT_URL = "https://t.me/ProxymaVPN_robot"
 private const val FULL_PRIVACY_POLICY_URL = "https://github.com/Stazgi/Proxyma-Connect/blob/master/PRIVACY.md"
 
+private data class SubscriptionFetchResult(
+    val payload: String,
+    val title: String?,
+    val userInfoText: String?
+)
+
+private fun decodeBase64Safe(raw: String): String {
+    val cleanBase64 = raw.replace("\\s".toRegex(), "")
+    return try {
+        String(
+            android.util.Base64.decode(
+                cleanBase64,
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
+            ),
+            Charsets.UTF_8
+        )
+    } catch (_: Exception) {
+        String(android.util.Base64.decode(cleanBase64, android.util.Base64.DEFAULT), Charsets.UTF_8)
+    }
+}
+
 private fun fetchSubscription(
     url: String,
     deviceHwid: String,
     deviceModel: String,
     osVersion: String
-): String {
+): SubscriptionFetchResult {
     val connection = URL(url).openConnection() as java.net.HttpURLConnection
     try {
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
-        val ua = if (url.contains("proxymavpn")) "v2rayNG/1.9.0" else "Happ/2.0.0"
+        val isProxyma = url.contains("proxymavpn", ignoreCase = true)
+        val ua = if (isProxyma) "v2rayNG/1.9.0" else "Happ/2.0.0"
         connection.setRequestProperty("User-Agent", ua)
         connection.setRequestProperty("Accept-Encoding", "gzip")
         connection.setRequestProperty("X-HWID", deviceHwid)
@@ -92,6 +114,15 @@ private fun fetchSubscription(
         val inputStream = connection.inputStream
         val contentEncoding = connection.contentEncoding
         val userInfoHeader = connection.getHeaderField("Subscription-Userinfo").orEmpty()
+        val rawTitleHeader = connection.getHeaderField("Profile-Title").orEmpty().trim()
+
+        val parsedTitle = when {
+            rawTitleHeader.startsWith("base64:", ignoreCase = true) -> {
+                runCatching { decodeBase64Safe(rawTitleHeader.substringAfter(":")) }.getOrNull()?.trim()
+            }
+            rawTitleHeader.isNotEmpty() -> rawTitleHeader
+            else -> null
+        }
 
         val stream = if ("gzip".equals(contentEncoding, ignoreCase = true)) {
             java.util.zip.GZIPInputStream(inputStream)
@@ -100,7 +131,8 @@ private fun fetchSubscription(
         }
         val rawBody = stream.bufferedReader().use { it.readText() }.trim()
 
-        if (userInfoHeader.isNotEmpty() && url.contains("proxymavpn")) {
+        var parsedUserInfo: String? = null
+        if (userInfoHeader.isNotEmpty()) {
             val infoMap = userInfoHeader.split(";")
                 .mapNotNull { part ->
                     val kv = part.trim().split("=")
@@ -109,46 +141,45 @@ private fun fetchSubscription(
             val usedBytes = (infoMap["upload"] ?: 0L) + (infoMap["download"] ?: 0L)
             val totalBytes = infoMap["total"] ?: 0L
             val expireSec = infoMap["expire"] ?: 0L
+                        if (totalBytes > 0L || usedBytes > 0L || expireSec > 0L) {
+                val gbDiv = 1024.0 * 1024.0 * 1024.0
+                val trafficText = if (totalBytes > 0L) {
+                    val leftGb = (totalBytes - usedBytes).coerceAtLeast(0L) / gbDiv
+                    val totalGb = totalBytes / gbDiv
+                    String.format(Locale.US, "Остаток: %.2f из %.2f ГБ", leftGb, totalGb)
+                } else {
+                    val usedGb = usedBytes / gbDiv
+                    String.format(Locale.US, "Использовано: %.2f ГБ", usedGb)
+                }
 
-            val gbDiv = 1024.0 * 1024.0 * 1024.0
-            val trafficText = if (totalBytes > 0L) {
-                val leftGb = (totalBytes - usedBytes).coerceAtLeast(0L) / gbDiv
-                val totalGb = totalBytes / gbDiv
-                String.format(Locale.US, "Остаток: %.2f из %.2f ГБ", leftGb, totalGb)
-            } else {
-                val usedGb = usedBytes / gbDiv
-                String.format(Locale.US, "Использовано: %.2f ГБ • Безлимит", usedGb)
+                val dateText = if (expireSec > 0L) {
+                    val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+                    " • До ${sdf.format(Date(expireSec * 1000L))}"
+                } else if (isProxyma) {
+                    " • Сброс раз в 30 дн."
+                } else {
+                    ""
+                }
+                parsedUserInfo = "$trafficText$dateText"
             }
-
-            val dateText = if (expireSec > 0L) {
-                val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
-                " • До ${sdf.format(Date(expireSec * 1000L))}"
-            } else {
-                " • Сброс раз в 30 дн."
-            }
-            MmkvManager.encodeSettings("proxyma_sub_info", "$trafficText$dateText")
         }
 
-        return if (rawBody.contains("://") || rawBody.startsWith("{") || rawBody.startsWith("[")) {
+        val payload = if (rawBody.contains("://") || rawBody.startsWith("{") || rawBody.startsWith("[")) {
             rawBody
         } else {
-            val cleanBase64 = rawBody.replace("\\s".toRegex(), "")
-            try {
-                String(
-                    android.util.Base64.decode(
-                        cleanBase64,
-                        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP
-                    ),
-                    Charsets.UTF_8
-                )
-            } catch (_: Exception) {
-                String(android.util.Base64.decode(cleanBase64, android.util.Base64.DEFAULT), Charsets.UTF_8)
-            }
+            decodeBase64Safe(rawBody)
         }
+
+        return SubscriptionFetchResult(
+            payload = payload,
+            title = parsedTitle?.takeIf { it.isNotBlank() },
+            userInfoText = parsedUserInfo
+        )
     } finally {
         connection.disconnect()
     }
 }
+
 @Composable
 fun MainScreen(
     mainViewModel: MainViewModel,
@@ -169,6 +200,12 @@ fun MainScreen(
     val isRunning = uiState.isRunning
     val selectedGuid = uiState.selectedGuid
     val statusText = mainViewModel.formatStatus(uiState.status)
+
+    LaunchedEffect(groups, uiState.selectedGroupId) {
+        if (groups.isNotEmpty() && (uiState.selectedGroupId.isEmpty() || groups.none { it.id == uiState.selectedGroupId })) {
+            onAction(MainAction.SelectGroup(groups.first().id))
+        }
+    }
 
     LaunchedEffect(allServers, selectedGuid) {
         if (allServers.isNotEmpty() && (selectedGuid.isNullOrEmpty() || allServers.none { it.guid == selectedGuid })) {
@@ -198,8 +235,6 @@ fun MainScreen(
         val cleanKey = rawUuid.trim()
         if (cleanKey.isEmpty()) return
 
-        val targetGroupId = activeGroup?.id ?: uiState.selectedGroupId
-
         scope.launch(Dispatchers.IO) {
             try {
                 val directSchemes = listOf(
@@ -211,30 +246,62 @@ fun MainScreen(
                     directSchemes.any { l.startsWith(it) }
                 }
 
-                val isExternalUrl = cleanKey.startsWith("http://", ignoreCase = true) ||
+                val isExternalUrl = !isDirectLink && (
+                    cleanKey.startsWith("http://", ignoreCase = true) ||
                     cleanKey.startsWith("https://", ignoreCase = true) ||
                     (cleanKey.contains(".") && cleanKey.contains("/"))
+                )
 
-                                    val (decodedText, importGroupId) = when {
-                    isDirectLink -> Pair(cleanKey, targetGroupId)
+                val (decodedText, importGroupId) = when {
+                    isDirectLink -> {
+                        val existingManual = MmkvManager.decodeSubscriptions().find {
+                            it.subscription.url.isEmpty() && it.subscription.remarks == "Мои ключи"
+                        }
+                        val manualId = if (existingManual != null) {
+                            existingManual.guid
+                        } else {
+                            val newId = Utils.getUuid()
+                            MmkvManager.encodeSubscription(
+                                newId,
+                                SubscriptionItem(remarks = "Мои ключи", url = "")
+                            )
+                            newId
+                        }
+                        Pair(cleanKey, manualId)
+                    }
                     isExternalUrl -> {
                         val fullUrl = if (cleanKey.startsWith("http", ignoreCase = true)) cleanKey else "https://$cleanKey"
-                        if (fullUrl.contains("proxymavpn")) {
+                        val isProxyma = fullUrl.contains("proxymavpn", ignoreCase = true)
+                        if (isProxyma) {
                             MmkvManager.encodeSettings("proxyma_last_key", fullUrl)
                         }
+                        val fetchRes = fetchSubscription(fullUrl, deviceHwid, deviceModel, osVersion)
                         val existingSub = MmkvManager.decodeSubscriptions().find { it.subscription.url == fullUrl }
-                        val subIdForUrl = if (existingSub != null) {
+                        val defaultTitle = if (isProxyma) {
+                            "ProxymaVPN | Подписка"
+                        } else {
+                            fetchRes.title ?: (android.net.Uri.parse(fullUrl).host ?: "Подписка")
+                        }
+                                                val subIdForUrl = if (existingSub != null) {
+                            if (fetchRes.title != null && existingSub.subscription.remarks != fetchRes.title && !isProxyma) {
+                                MmkvManager.encodeSubscription(
+                                    existingSub.guid,
+                                    existingSub.subscription.copy(remarks = fetchRes.title)
+                                )
+                            }
                             existingSub.guid
                         } else {
                             val newId = Utils.getUuid()
-                            val subItem = SubscriptionItem(
-                                remarks = if (fullUrl.contains("proxymavpn")) "ProxymaVPN | Подписка" else (android.net.Uri.parse(fullUrl).host ?: "Подписка"),
-                                url = fullUrl
+                            MmkvManager.encodeSubscription(
+                                newId,
+                                SubscriptionItem(remarks = defaultTitle, url = fullUrl)
                             )
-                            MmkvManager.encodeSubscription(newId, subItem)
                             newId
                         }
-                        Pair(fetchSubscription(fullUrl, deviceHwid, deviceModel, osVersion), subIdForUrl)
+                        fetchRes.userInfoText?.let { info ->
+                            MmkvManager.encodeSettings("sub_info_$subIdForUrl", info)
+                        }
+                        Pair(fetchRes.payload, subIdForUrl)
                     }
                     else -> {
                         MmkvManager.encodeSettings("proxyma_last_key", cleanKey)
@@ -252,7 +319,7 @@ fun MainScreen(
                             newId
                         }
                         val subId = cleanKey.take(16)
-                        val text = if (subId == cleanKey) {
+                        val fetchRes = if (subId == cleanKey) {
                             fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
                         } else {
                             try {
@@ -261,25 +328,14 @@ fun MainScreen(
                                 fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
                             }
                         }
-                        Pair(text, proxymaId)
+                        fetchRes.userInfoText?.let { info ->
+                            MmkvManager.encodeSettings("sub_info_$proxymaId", info)
+                        }
+                        Pair(fetchRes.payload, proxymaId)
                     }
                 }
 
-                var finalGroupId = importGroupId
-                if (finalGroupId.isEmpty()) {
-                    val existingDefault = MmkvManager.decodeSubscriptions().firstOrNull()
-                    finalGroupId = if (existingDefault != null) {
-                        existingDefault.guid
-                    } else {
-                        val newId = Utils.getUuid()
-                        MmkvManager.encodeSubscription(
-                            newId,
-                            SubscriptionItem(remarks = "ProxymaVPN | Подписка", url = "")
-                        )
-                        newId
-                    }
-                }
-
+                val finalGroupId = importGroupId
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
@@ -298,7 +354,7 @@ fun MainScreen(
                     val (c, _) = AngConfigManager.importBatchConfig(
                         server = trimmedDecoded,
                         subid = finalGroupId,
-                        append = false
+                        append = isDirectLink
                     )
                     totalImported += c
                 } else {
@@ -314,7 +370,7 @@ fun MainScreen(
                         val (c, _) = AngConfigManager.importBatchConfig(
                             server = payloadToImport,
                             subid = finalGroupId,
-                            append = !isExternalUrl
+                            append = isDirectLink
                         )
                         totalImported += c
                     }
@@ -359,7 +415,7 @@ fun MainScreen(
         }
     }
 
-        val activity = context as? MainActivity
+    val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
     LaunchedEffect(incomingKey) {
         if (!incomingKey.isNullOrEmpty()) {
@@ -368,8 +424,7 @@ fun MainScreen(
             activateKey(incomingKey)
         }
     }
-
-    val qrScannerLauncher = rememberLauncherForActivityResult(
+        val qrScannerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -463,7 +518,8 @@ fun MainScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-                        if (allServers.isEmpty() && !isLoading) {
+
+            if (groups.isEmpty() && allServers.isEmpty() && !isLoading) {
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
@@ -510,7 +566,7 @@ fun MainScreen(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
-                           
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -519,7 +575,6 @@ fun MainScreen(
                 ) {
                     items(groups, key = { it.id }) { group ->
                         val groupServers by mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle()
-                        // Не показываем пустую дублирующую группу, если есть другие группы с серверами
                         if (groupServers.isEmpty() && groups.size > 1) return@items
 
                         val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
@@ -529,9 +584,8 @@ fun MainScreen(
                             group.remarks
                         }
                         val isProxyma = title.contains("Proxyma", ignoreCase = true)
-                        val subInfo = if (isProxyma) MmkvManager.decodeSettingsString("proxyma_sub_info").orEmpty() else ""
-
-                        Surface(
+                        val subInfo = MmkvManager.decodeSettingsString("sub_info_${group.id}").orEmpty()
+                                                Surface(
                             color = ProxymaTheme.colors.cardSurface,
                             border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
                             shape = RoundedCornerShape(16.dp),
@@ -591,13 +645,18 @@ fun MainScreen(
                                         IconButton(
                                             onClick = {
                                                 if (isProxyma) MmkvManager.encodeSettings("proxyma_last_key", "")
+                                                MmkvManager.encodeSettings("sub_info_${group.id}", "")
                                                 scope.launch(Dispatchers.IO) {
                                                     SettingsManager.removeSubscriptionWithDefault(group.id)
-                                                    if (groups.size <= 1) {
+                                                    val remainingGroups = MmkvManager.decodeSubscriptions()
+                                                    if (remainingGroups.isEmpty()) {
                                                         MmkvManager.removeAllServer()
                                                     }
                                                     withContext(Dispatchers.Main) {
                                                         onAction(MainAction.RefreshGroups)
+                                                        remainingGroups.firstOrNull()?.let { nextGroup ->
+                                                            onAction(MainAction.SelectGroup(nextGroup.guid))
+                                                        }
                                                     }
                                                 }
                                             },
@@ -628,7 +687,12 @@ fun MainScreen(
                                                 protocol = protoLabel,
                                                 delayMillis = server.testDelayMillis,
                                                 isSelected = isSelected,
-                                                onClick = { onAction(MainAction.SelectServer(server.guid)) }
+                                                onClick = {
+                                                    if (uiState.selectedGroupId != group.id) {
+                                                        onAction(MainAction.SelectGroup(group.id))
+                                                    }
+                                                    onAction(MainAction.SelectServer(server.guid))
+                                                }
                                             )
                                         }
                                     }
@@ -637,8 +701,8 @@ fun MainScreen(
                         }
                     }
                 }
-                
-               Spacer(modifier = Modifier.height(10.dp))
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -663,13 +727,12 @@ fun MainScreen(
                         modifier = Modifier.weight(1f).height(46.dp)
                     ) {
                         Text("📋 Вставить", color = ProxymaTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                      }
-                   }
+                    }
                 }
-             }
-          }
-       }
-
+            }
+        }
+    }
+}
 @Composable
 private fun EmptyActivationCard(
     onScanQr: () -> Unit,
@@ -965,7 +1028,7 @@ private fun PowerConnectButton(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1054,6 +1117,14 @@ private fun ServerLocationCard(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    } else if (delayMillis < 0) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "• недоступен",
+                            color = Color(0xFFF87171),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -1114,7 +1185,7 @@ private fun KeyInputDialog(
                     color = ProxymaTheme.colors.textSecondary,
                     fontSize = 12.sp
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = keyText,
                     onValueChange = { keyText = it },
