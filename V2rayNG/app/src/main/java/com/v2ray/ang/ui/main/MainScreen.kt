@@ -510,63 +510,6 @@ fun MainScreen(
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
-                                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(groups, key = { it.id }) { group ->
-                        val groupServers by mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle()
-                        val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
-                        val title = if (group.remarks.isBlank() || group.remarks.equals("Default", ignoreCase = true)) {
-                            "ProxymaVPN | Подписка"
-                        } else {
-                            group.remarks
-                        }
-                        val isProxyma = title.contains("Proxyma", ignoreCase = true)
-                        val subInfo = if (isProxyma) MmkvManager.decodeSettingsString("proxyma_sub_info").orEmpty() else ""
-
-                        Surface(
-                            color = ProxymaTheme.colors.cardSurface,
-                            border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { expandedGroups[group.id] = !isExpanded },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                        Icon(
-                                            imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                                            contentDescription = null,
-                                            tint = ProxymaTheme.colors.accentCyan
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = title,
-                                                color = ProxymaTheme.colors.textPrimary,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = if (subInfo.isNotEmpty()) subInfo else "Локаций: ${groupServers.size}",
-                                                color = ProxymaTheme.colors.textSecondary,
-                                                fontSize = 11.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                            LazyColumn(
                     modifier = Modifier
