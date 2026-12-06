@@ -134,6 +134,7 @@ private fun fetchSubscription(
         val rawBody = stream.bufferedReader().use { it.readText() }.trim()
 
         var parsedUserInfo: String? = null
+        var remainingRatio: Float? = null
         if (userInfoHeader.isNotEmpty()) {
             val infoMap = userInfoHeader.split(";")
                 .mapNotNull { part ->
@@ -143,21 +144,19 @@ private fun fetchSubscription(
             val usedBytes = (infoMap["upload"] ?: 0L) + (infoMap["download"] ?: 0L)
             val totalBytes = infoMap["total"] ?: 0L
             val expireSec = infoMap["expire"] ?: 0L
-                        if (totalBytes > 0L || usedBytes > 0L || expireSec > 0L) {
+
+            if (totalBytes > 0L || usedBytes > 0L || expireSec > 0L) {
                 val gbDiv = 1024.0 * 1024.0 * 1024.0
-                // 2. Внутри fetchSubscription (около 153-й строки), где считается trafficText:
-val gbDiv = 1024.0 * 1024.0 * 1024.0
-var remainingRatio: Float? = null
-val trafficText = if (totalBytes > 0L) {
-    val leftBytes = (totalBytes - usedBytes).coerceAtLeast(0L)
-    val leftGb = leftBytes / gbDiv
-    val totalGb = totalBytes / gbDiv
-    remainingRatio = (leftBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-    String.format(Locale.US, "Остаток: %.2f из %.2f ГБ", leftGb, totalGb)
-} else {
-    val usedGb = usedBytes / gbDiv
-    String.format(Locale.US, "Использовано: %.2f ГБ", usedGb)
-}
+                val trafficText = if (totalBytes > 0L) {
+                    val leftBytes = (totalBytes - usedBytes).coerceAtLeast(0L)
+                    val leftGb = leftBytes / gbDiv
+                    val totalGb = totalBytes / gbDiv
+                    remainingRatio = (leftBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                    String.format(Locale.US, "Остаток: %.2f из %.2f ГБ", leftGb, totalGb)
+                } else {
+                    val usedGb = usedBytes / gbDiv
+                    String.format(Locale.US, "Использовано: %.2f ГБ", usedGb)
+                }
 
                 val dateText = if (expireSec > 0L) {
                     val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
@@ -180,8 +179,10 @@ val trafficText = if (totalBytes > 0L) {
         return SubscriptionFetchResult(
             payload = payload,
             title = parsedTitle?.takeIf { it.isNotBlank() },
+            userInfoText = parsedUserInfo,
             remainingRatio = remainingRatio
         )
+        
     } finally {
         connection.disconnect()
     }
@@ -336,11 +337,10 @@ fun MainScreen(
                             }
                         }
                         fetchRes.userInfoText?.let { info ->
-                            MmkvManager.encodeSettings("sub_info_$proxymaId", info)
+                         MmkvManager.encodeSettings("sub_info_$proxymaId", info)
                         }
-                        Pair(fetchRes.payload, proxymaId)
+                        MmkvManager.encodeSettings("sub_ratio_$proxymaId", (fetchRes.remainingRatio ?: -1f).toString())
                     }
-                }
 
                 val finalGroupId = importGroupId
                 val trimmedDecoded = decodedText.trim()
@@ -592,6 +592,8 @@ fun MainScreen(
                         }
                         val isProxyma = title.contains("Proxyma", ignoreCase = true)
                         val subInfo = MmkvManager.decodeSettingsString("sub_info_${group.id}").orEmpty()
+                        val subRatio = MmkvManager.decodeSettingsString("sub_ratio_${group.id}")?.toFloatOrNull() ?: -1f
+                        
                                                 Surface(
                             color = ProxymaTheme.colors.cardSurface,
                             border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
@@ -622,13 +624,30 @@ fun MainScreen(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Text(
+                                                                                        Text(
                                                 text = if (subInfo.isNotEmpty()) subInfo else "Локаций: ${groupServers.size}",
                                                 color = ProxymaTheme.colors.textSecondary,
                                                 fontSize = 11.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (subRatio in 0f..1f) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                val barColor = when {
+                                                    subRatio > 0.25f -> ProxymaTheme.colors.accentCyan
+                                                    subRatio > 0.10f -> Color(0xFFFBBF24)
+                                                    else -> Color(0xFFEF4444)
+                                                }
+                                                LinearProgressIndicator(
+                                                    progress = { subRatio },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(4.dp)
+                                                        .clip(CircleShape),
+                                                    color = barColor,
+                                                    trackColor = ProxymaTheme.colors.cardBorder.copy(alpha = 0.5f),
+                                                )
+                                            }
                                         }
                                     }
 
@@ -653,6 +672,7 @@ fun MainScreen(
                                             onClick = {
                                                 if (isProxyma) MmkvManager.encodeSettings("proxyma_last_key", "")
                                                 MmkvManager.encodeSettings("sub_info_${group.id}", "")
+                                                MmkvManager.encodeSettings("sub_ratio_${group.id}", "")
                                                 scope.launch(Dispatchers.IO) {
                                                     SettingsManager.removeSubscriptionWithDefault(group.id)
                                                     val remainingGroups = MmkvManager.decodeSubscriptions()
