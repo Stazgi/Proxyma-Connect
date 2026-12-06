@@ -239,7 +239,7 @@ fun MainScreen(
         mutableStateOf(MmkvManager.decodeSettingsBool("vpn_disclosure_accepted", false))
     }
 
-    fun activateKey(rawUuid: String) {
+        fun activateKey(rawUuid: String) {
         val cleanKey = rawUuid.trim()
         if (cleanKey.isEmpty()) return
 
@@ -290,7 +290,7 @@ fun MainScreen(
                         } else {
                             fetchRes.title ?: (android.net.Uri.parse(fullUrl).host ?: "Подписка")
                         }
-                                                val subIdForUrl = if (existingSub != null) {
+                        val subIdForUrl = if (existingSub != null) {
                             if (fetchRes.title != null && existingSub.subscription.remarks != fetchRes.title && !isProxyma) {
                                 MmkvManager.encodeSubscription(
                                     existingSub.guid,
@@ -309,6 +309,7 @@ fun MainScreen(
                         fetchRes.userInfoText?.let { info ->
                             MmkvManager.encodeSettings("sub_info_$subIdForUrl", info)
                         }
+                        MmkvManager.encodeSettings("sub_ratio_$subIdForUrl", (fetchRes.remainingRatio ?: -1f).toString())
                         Pair(fetchRes.payload, subIdForUrl)
                     }
                     else -> {
@@ -337,10 +338,12 @@ fun MainScreen(
                             }
                         }
                         fetchRes.userInfoText?.let { info ->
-                         MmkvManager.encodeSettings("sub_info_$proxymaId", info)
+                            MmkvManager.encodeSettings("sub_info_$proxymaId", info)
                         }
                         MmkvManager.encodeSettings("sub_ratio_$proxymaId", (fetchRes.remainingRatio ?: -1f).toString())
+                        Pair(fetchRes.payload, proxymaId)
                     }
+                }
 
                 val finalGroupId = importGroupId
                 val trimmedDecoded = decodedText.trim()
@@ -421,6 +424,44 @@ fun MainScreen(
             }
         }
     }
+        
+
+                val finalGroupId = importGroupId
+                val trimmedDecoded = decodedText.trim()
+                var totalImported = 0
+
+                if (trimmedDecoded.startsWith("[")) {
+                    val arr = org.json.JSONArray(trimmedDecoded)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = obj.toString(),
+                            subid = finalGroupId,
+                            append = (i > 0)
+                        )
+                        totalImported += c
+                    }
+                } else if (trimmedDecoded.startsWith("{")) {
+                    val (c, _) = AngConfigManager.importBatchConfig(
+                        server = trimmedDecoded,
+                        subid = finalGroupId,
+                        append = isDirectLink
+                    )
+                    totalImported += c
+                } else {
+                    val payloadToImport = trimmedDecoded.lineSequence()
+                        .map { it.trim() }
+                        .filter { line ->
+                            val l = line.lowercase()
+                            directSchemes.any { l.startsWith(it) }
+                        }
+                        .joinToString("\n")
+
+                    if (payloadToImport.isNotEmpty()) {
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = payloadToImport,
+                            subid = finalGroupId,
+
 
     val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
