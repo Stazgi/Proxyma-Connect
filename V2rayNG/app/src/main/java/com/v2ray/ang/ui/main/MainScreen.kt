@@ -344,18 +344,6 @@ fun MainScreen(
                         Pair(fetchRes.payload, proxymaId)
                     }
                 }
-
-                val finalGroupId = importGroupId
-                val trimmedDecoded = decodedText.trim()
-                var totalImported = 0
-
-                if (trimmedDecoded.startsWith("[")) {
-                    val arr = org.json.JSONArray(trimmedDecoded)
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = obj.toString(),
-                            subid = finalGroupId,
                             append = (i > 0)
                         )
                         totalImported += c
