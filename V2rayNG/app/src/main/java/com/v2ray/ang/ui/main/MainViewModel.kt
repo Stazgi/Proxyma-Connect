@@ -197,28 +197,38 @@ class MainViewModel(
         }
     }
 
-    private suspend fun flushPendingTestResults(request: MainTestRequests.Bulk) {
+        private suspend fun flushPendingTestResults(request: MainTestRequests.Bulk) {
         if (pendingTestResults.isEmpty()) return
         if (testRequests.bulk?.id != request.id) return
 
         val updates = cacheMutex.withLock {
             val drained = pendingTestResults.toMap()
             pendingTestResults.clear()
-            groupDataCache[request.groupId]?.let { cached ->
-                groupDataCache[request.groupId] = applyTestDelayResults(cached, drained)
+            groupDataCache.keys.toList().forEach { gid ->
+                groupDataCache[gid]?.let { cached ->
+                    groupDataCache[gid] = applyTestDelayResults(cached, drained)
+                }
             }
             drained
         }
         if (updates.isEmpty()) return
         if (testRequests.bulk?.id != request.id) return
-        mutableServerGroupState(request.groupId).update { current ->
-            current.copy(
-                servers = applyTestDelayResults(current.servers, updates),
-                rows = applyTestDelayResultsToRows(current.rows, updates),
-            )
+
+        val targetGroups = if (request.groupId.isEmpty()) {
+            _uiState.value.groups.map { it.id }
+        } else {
+            listOf(request.groupId)
+        }
+        targetGroups.forEach { gid ->
+            mutableServerGroupState(gid).update { current ->
+                current.copy(
+                    servers = applyTestDelayResults(current.servers, updates),
+                    rows = applyTestDelayResultsToRows(current.rows, updates),
+                )
+            }
         }
     }
-
+        
     internal fun formatStatus(status: MainStatus): String = when (status) {
         MainStatus.Disconnected -> dataSource.getString(R.string.connection_not_connected)
         MainStatus.Connected -> dataSource.getString(R.string.connection_connected)
@@ -835,31 +845,36 @@ class MainViewModel(
         }
     }
 
-    fun testAllRealPing(onlyTcp: Boolean = false) {
+        fun testAllRealPing(onlyTcp: Boolean = false) {
         cancelAllPing()
-        val groupId = uiState.value.selectedGroupId
-        val servers = currentServers()
-        if (servers.isEmpty()) {
+        val allGroupIds = _uiState.value.groups.map { it.id }
+        val allServers = allGroupIds.flatMap { gid ->
+            mutableServerGroupState(gid).value.servers
+        }.ifEmpty { currentServers() }
+
+        if (allServers.isEmpty()) {
             return
         }
-        val serverGuids = servers.map { it.guid }
-        mutableServerGroupState(groupId).update { current ->
-            current.copy(
-                servers = current.servers.map { server ->
-                    if (server.testDelayMillis == 0L) server
-                    else server.copy(testDelayMillis = 0L)
-                },
-                rows = current.rows.map { row ->
-                    if (row.testDelayMillis == 0L) row
-                    else row.copy(testDelayMillis = 0L)
-                }
-            )
+        val serverGuids = allServers.map { it.guid }
+        allGroupIds.forEach { gid ->
+            mutableServerGroupState(gid).update { current ->
+                current.copy(
+                    servers = current.servers.map { server ->
+                        if (server.testDelayMillis == 0L) server
+                        else server.copy(testDelayMillis = 0L)
+                    },
+                    rows = current.rows.map { row ->
+                        if (row.testDelayMillis == 0L) row
+                        else row.copy(testDelayMillis = 0L)
+                    }
+                )
+            }
         }
-        val request = testRequests.beginBulk(groupId)
+        val request = testRequests.beginBulk("")
         val message = TestServiceMessage(
             key = AppConfig.MSG_MEASURE_CONFIG_START,
-            subscriptionId = groupId,
-            serverGuids = if (keywordFilter.isNotEmpty()) serverGuids else emptyList(),
+            subscriptionId = "",
+            serverGuids = serverGuids,
             onlyTcp = onlyTcp
         )
         _uiState.update {
@@ -873,10 +888,12 @@ class MainViewModel(
                 dataSource.clearAllTestDelayResults(serverGuids)
                 val resetGuids = serverGuids.toHashSet()
                 cacheMutex.withLock {
-                    groupDataCache[groupId]?.let { cached ->
-                        groupDataCache[groupId] = cached.map { server ->
-                            if (server.guid !in resetGuids || server.testDelayMillis == 0L) server
-                            else server.copy(testDelayMillis = 0L)
+                    groupDataCache.keys.toList().forEach { gid ->
+                        groupDataCache[gid]?.let { cached ->
+                            groupDataCache[gid] = cached.map { server ->
+                                if (server.guid !in resetGuids || server.testDelayMillis == 0L) server
+                                else server.copy(testDelayMillis = 0L)
+                            }
                         }
                     }
                 }
@@ -884,7 +901,7 @@ class MainViewModel(
             dataSource.sendMsg2TestService(message, request.id)
         }
     }
-
+        
     private fun cancelPendingTestResults() {
         testResultFlushJob?.cancel()
         testResultFlushJob = null
