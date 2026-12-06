@@ -412,44 +412,6 @@ fun MainScreen(
             }
         }
     }
-        
-
-                val finalGroupId = importGroupId
-                val trimmedDecoded = decodedText.trim()
-                var totalImported = 0
-
-                if (trimmedDecoded.startsWith("[")) {
-                    val arr = org.json.JSONArray(trimmedDecoded)
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = obj.toString(),
-                            subid = finalGroupId,
-                            append = (i > 0)
-                        )
-                        totalImported += c
-                    }
-                } else if (trimmedDecoded.startsWith("{")) {
-                    val (c, _) = AngConfigManager.importBatchConfig(
-                        server = trimmedDecoded,
-                        subid = finalGroupId,
-                        append = isDirectLink
-                    )
-                    totalImported += c
-                } else {
-                    val payloadToImport = trimmedDecoded.lineSequence()
-                        .map { it.trim() }
-                        .filter { line ->
-                            val l = line.lowercase()
-                            directSchemes.any { l.startsWith(it) }
-                        }
-                        .joinToString("\n")
-
-                    if (payloadToImport.isNotEmpty()) {
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = payloadToImport,
-                            subid = finalGroupId,
-
 
     val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
