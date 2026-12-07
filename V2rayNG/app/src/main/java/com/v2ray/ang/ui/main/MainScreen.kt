@@ -609,37 +609,43 @@ fun MainScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                val serversByGroup = groups.associate { group ->
+                    group.id to mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle().value
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                                        items(groups, key = { it.id }) { group ->
-                        val groupServers by mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle()
-                        if (groupServers.isEmpty() && groups.size > 1) return@items
+                    groups.forEach { group ->
+                        val groupServers = serversByGroup[group.id].orEmpty()
+                        if (groupServers.isEmpty() && groups.size > 1) return@forEach
 
                         val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
-                        val title = if (group.remarks.isBlank() || group.remarks.equals("Default", ignoreCase = true)) {
-                            "ProxymaVPN | Подписка"
-                        } else {
-                            group.remarks
-                        }
-                        val isProxyma = title.contains("Proxyma", ignoreCase = true)
-                        val subInfo = MmkvManager.decodeSettingsString("sub_info_${group.id}").orEmpty()
-                        val subRatio = MmkvManager.decodeSettingsString("sub_ratio_${group.id}")?.toFloatOrNull() ?: -1f
 
-                        Surface(
-                            color = ProxymaTheme.colors.cardSurface,
-                            border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                        item(key = "header_${group.id}") {
+                            val title = if (group.remarks.isBlank() || group.remarks.equals("Default", ignoreCase = true)) {
+                                "ProxymaVPN | Подписка"
+                            } else {
+                                group.remarks
+                            }
+                            val isProxyma = title.contains("Proxyma", ignoreCase = true)
+                            val subInfo = MmkvManager.decodeSettingsString("sub_info_${group.id}").orEmpty()
+                            val subRatio = MmkvManager.decodeSettingsString("sub_ratio_${group.id}")?.toFloatOrNull() ?: -1f
+
+                            Surface(
+                                color = ProxymaTheme.colors.cardSurface,
+                                border = BorderStroke(1.dp, ProxymaTheme.colors.cardBorder),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { expandedGroups[group.id] = !isExpanded },
+                                        .clickable { expandedGroups[group.id] = !isExpanded }
+                                        .padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -686,7 +692,7 @@ fun MainScreen(
                                         }
                                     }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         IconButton(
                                             onClick = {
                                                 val subUrl = MmkvManager.decodeSubscriptions()
@@ -703,7 +709,7 @@ fun MainScreen(
                                         ) {
                                             Icon(Icons.Rounded.Refresh, contentDescription = "Обновить", tint = ProxymaTheme.colors.accentCyan, modifier = Modifier.size(17.dp))
                                         }
-                                                                                IconButton(
+                                        IconButton(
                                             onClick = {
                                                 if (isProxyma) MmkvManager.encodeSettings("proxyma_last_key", "")
                                                 MmkvManager.encodeSettings("sub_info_${group.id}", "")
@@ -729,37 +735,34 @@ fun MainScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
 
-                                if (isExpanded) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        groupServers.forEach { server ->
-                                            val isSelected = server.guid == selectedGuid
-                                            val protoLabel = remember(server.profile) {
-                                                val raw = server.profile.configType.name
-                                                if (raw.equals("CUSTOM", ignoreCase = true)) {
-                                                    val desc = server.profile.description.orEmpty()
-                                                    if (desc.contains("ws", ignoreCase = true)) "VLESS • WS • TLS"
-                                                    else "VLESS • REALITY"
-                                                } else {
-                                                    raw.uppercase()
-                                                }
-                                            }
-                                            ServerLocationCard(
-                                                name = server.profile.remarks.ifBlank { "Сервер Proxyma" },
-                                                protocol = protoLabel,
-                                                delayMillis = server.testDelayMillis,
-                                                isSelected = isSelected,
-                                                onClick = {
-                                                    if (uiState.selectedGroupId != group.id) {
-                                                        onAction(MainAction.SelectGroup(group.id))
-                                                    }
-                                                    onAction(MainAction.SelectServer(server.guid))
-                                                }
-                                            )
-                                        }
+                        if (isExpanded) {
+                            items(groupServers, key = { "${group.id}_${it.guid}" }) { server ->
+                                val isSelected = server.guid == selectedGuid
+                                val protoLabel = remember(server.profile) {
+                                    val raw = server.profile.configType.name
+                                    if (raw.equals("CUSTOM", ignoreCase = true)) {
+                                        val desc = server.profile.description.orEmpty()
+                                        if (desc.contains("ws", ignoreCase = true)) "VLESS • WS • TLS"
+                                        else "VLESS • REALITY"
+                                    } else {
+                                        raw.uppercase()
                                     }
                                 }
+                                ServerLocationCard(
+                                    name = server.profile.remarks.ifBlank { "Сервер Proxyma" },
+                                    protocol = protoLabel,
+                                    delayMillis = server.testDelayMillis,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        if (uiState.selectedGroupId != group.id) {
+                                            onAction(MainAction.SelectGroup(group.id))
+                                        }
+                                        onAction(MainAction.SelectServer(server.guid))
+                                    }
+                                )
                             }
                         }
                     }
