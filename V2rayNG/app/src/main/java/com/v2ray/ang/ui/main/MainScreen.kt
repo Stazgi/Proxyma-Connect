@@ -62,8 +62,8 @@ import java.util.Locale
 
 private val PROXYMA_SUB_BASE_URL = com.v2ray.ang.BuildConfig.SUB_BASE_URL
 private const val TELEGRAM_BOT_DEEP_LINK = "tg://resolve?domain=ProxymaVPN_robot&start=app_login"
-private const val FULL_TELEGRAM_BOT_URL = "https://t.me"
-private const val FULL_PRIVACY_POLICY_URL = "https://github.com"
+private const val FULL_TELEGRAM_BOT_URL = "https://t.me/ProxymaVPN_robot"
+private const val FULL_PRIVACY_POLICY_URL = "https://github.com/Stazgi/Proxyma-Connect/blob/master/PRIVACY.md"
 
 private val AccentIndigo = Color(0xFF6366F1)
 private val ConnectedGreen = Color(0xFF10B981)
@@ -588,7 +588,7 @@ fun MainScreen(
                         onClick = { onAction(MainAction.TestRealAllServers) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text("⚡ Проверить пинг", color = ProxymaTheme.colors.accentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Проверить пинг", color = ProxymaTheme.colors.accentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -677,7 +677,7 @@ fun MainScreen(
                                         }
                                     }
 
-                                                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         IconButton(
                                             onClick = {
                                                 val subUrl = MmkvManager.decodeSubscriptions()
@@ -777,7 +777,7 @@ fun MainScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(46.dp)
                     ) {
-                        Text("📋 Вставить", color = ProxymaTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Вставить", color = ProxymaTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -808,7 +808,7 @@ private fun EmptyActivationCard(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = "🔑", fontSize = 36.sp)
+                Text(text = "🗂️", fontSize = 36.sp)
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Активация доступа",
@@ -1068,7 +1068,7 @@ private fun PowerConnectButton(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isRunning) "ЗАЩИТА ВКЛЮЧЕНА" else "ГОТОВО К ПОДКЛЮЧЕНИЮ",
+                    text = if (isRunning) "Подключено" else "Нажмите для подключения",
                     color = if (isRunning) ConnectedGreen else ProxymaTheme.colors.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
