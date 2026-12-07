@@ -386,7 +386,6 @@ fun MainScreen(
                         totalImported += c
                     }
                 }
-
                 if (totalImported > 0) {
                     val importedServers = MmkvManager.decodeServerList(finalGroupId)
                     withContext(Dispatchers.Main) {
@@ -402,8 +401,6 @@ fun MainScreen(
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
-                }
-                                
                 } else {
                     withContext(Dispatchers.Main) {
                         android.widget.Toast.makeText(
@@ -417,14 +414,6 @@ fun MainScreen(
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(
                         context,
-                        "Ключ не найден или срок его действия истек",
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(
-                        context,
                         "Ошибка сети: ${e.message}",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
@@ -432,7 +421,6 @@ fun MainScreen(
             }
         }
     }
-
     val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
     LaunchedEffect(incomingKey) {
