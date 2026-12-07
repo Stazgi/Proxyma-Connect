@@ -326,7 +326,7 @@ fun MainScreen(
                             newId
                         }
 
-                                                val subId = cleanKey.take(16)
+                        val subId = cleanKey.take(16)
                         val fetchRes = if (subId == cleanKey) {
                             fetchSubscription("$PROXYMA_SUB_BASE_URL$cleanKey", deviceHwid, deviceModel, osVersion)
                         } else {
@@ -348,18 +348,33 @@ fun MainScreen(
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
+                if (!isDirectLink) {
+                    MmkvManager.removeServerViaSubid(finalGroupId)
+                }
+
                 if (trimmedDecoded.startsWith("[")) {
-                    val (c, _) = AngConfigManager.importBatchConfig(
-                        server = trimmedDecoded,
-                        subid = finalGroupId,
-                        append = isDirectLink
-                    )
-                    totalImported += c
+                    val arr = org.json.JSONArray(trimmedDecoded)
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = obj.toString(),
+                            subid = finalGroupId,
+                            append = true
+                        )
+                        totalImported += c
+                    }
+                    MmkvManager.decodeServerList("").forEach { orphanGuid ->
+                        val cfg = MmkvManager.decodeServerConfig(orphanGuid)
+                        if (cfg != null) {
+                            cfg.subscriptionId = finalGroupId
+                            MmkvManager.encodeServerConfig(orphanGuid, cfg)
+                        }
+                    }
                 } else if (trimmedDecoded.startsWith("{")) {
                     val (c, _) = AngConfigManager.importBatchConfig(
                         server = trimmedDecoded,
                         subid = finalGroupId,
-                        append = isDirectLink
+                        append = true
                     )
                     totalImported += c
                 } else {
@@ -375,7 +390,7 @@ fun MainScreen(
                         val (c, _) = AngConfigManager.importBatchConfig(
                             server = payloadToImport,
                             subid = finalGroupId,
-                            append = isDirectLink
+                            append = true
                         )
                         totalImported += c
                     }
