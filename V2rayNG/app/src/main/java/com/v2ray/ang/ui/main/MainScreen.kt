@@ -531,7 +531,7 @@ fun MainScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             val hasAnyServers = remember(groups, allServers) {
-                allServers.isNotEmpty() || MmkvManager.decodeServerList().isNotEmpty()
+                allServers.isNotEmpty() || groups.any { MmkvManager.decodeServerList(it.id).isNotEmpty() }
             }
 
             if (!hasAnyServers && !isLoading) {
