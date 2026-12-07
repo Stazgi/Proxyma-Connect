@@ -353,27 +353,12 @@ fun MainScreen(
                 }
                     
                 if (trimmedDecoded.startsWith("[")) {
-                    val arr = org.json.JSONArray(trimmedDecoded)
-                    for (i in arr.length() - 1 downTo 0) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val jsonRemark = obj.optString("remarks").trim()
-                        val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = obj.toString(),
-                            subid = finalGroupId,
-                            append = true
-                        )
-                        totalImported += c
-                        val afterGuids = MmkvManager.decodeServerList(finalGroupId)
-                        val newGuid = afterGuids.firstOrNull { it !in beforeGuids }
-                        if (newGuid != null && jsonRemark.isNotEmpty()) {
-                            val cfg = MmkvManager.decodeServerConfig(newGuid)
-                            if (cfg != null && cfg.remarks != jsonRemark) {
-                                cfg.remarks = jsonRemark
-                                MmkvManager.encodeServerConfig(newGuid, cfg)
-                            }
-                        }
-                    }
+                    val (c, _) = AngConfigManager.importBatchConfig(
+                        server = trimmedDecoded,
+                        subid = finalGroupId,
+                        append = true
+                    )
+                    totalImported += c
                     MmkvManager.decodeServerList("").forEach { orphanGuid ->
                         val cfg = MmkvManager.decodeServerConfig(orphanGuid)
                         if (cfg != null) {
