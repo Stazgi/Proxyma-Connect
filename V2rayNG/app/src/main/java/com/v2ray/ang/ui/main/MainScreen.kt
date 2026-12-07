@@ -117,12 +117,18 @@ private fun fetchSubscription(
         val userInfoHeader = connection.getHeaderField("Subscription-Userinfo").orEmpty()
         val rawTitleHeader = connection.getHeaderField("Profile-Title").orEmpty().trim()
 
-        val parsedTitle = when {
+        val rawDecodedTitle = when {
             rawTitleHeader.startsWith("base64:", ignoreCase = true) -> {
                 runCatching { decodeBase64Safe(rawTitleHeader.substringAfter(":")) }.getOrNull()?.trim()
             }
+            rawTitleHeader.contains("%") -> {
+                runCatching { java.net.URLDecoder.decode(rawTitleHeader, "UTF-8") }.getOrNull()?.trim()
+            }
             rawTitleHeader.isNotEmpty() -> rawTitleHeader
             else -> null
+        }
+        val parsedTitle = rawDecodedTitle?.takeIf { title ->
+            title.isNotBlank() && !title.contains('\uFFFD') && title.none { it.isISOControl() }
         }
 
         val stream = if ("gzip".equals(contentEncoding, ignoreCase = true)) {
@@ -382,15 +388,22 @@ fun MainScreen(
                 }
 
                 if (totalImported > 0) {
+                    val importedServers = MmkvManager.decodeServerList()
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
+                        kotlinx.coroutines.delay(80)
                         onAction(MainAction.SelectGroup(finalGroupId))
+                        importedServers.firstOrNull()?.let { firstGuid ->
+                            onAction(MainAction.SelectServer(firstGuid))
+                        }
                         android.widget.Toast.makeText(
                             context,
                             "Добавлено локаций: $totalImported",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
+                }
+                                
                 } else {
                     withContext(Dispatchers.Main) {
                         android.widget.Toast.makeText(
@@ -524,7 +537,11 @@ fun MainScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (allServers.isEmpty() && !isLoading) {
+            val hasAnyServers = remember(groups, allServers) {
+                allServers.isNotEmpty() || MmkvManager.decodeServerList().isNotEmpty()
+            }
+
+            if (!hasAnyServers && !isLoading) {
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
@@ -652,18 +669,29 @@ fun MainScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         IconButton(
                                             onClick = {
-                                                val subUrl = MmkvManager.decodeSubscriptions()
-                                                    .find { it.guid == group.id }?.subscription?.url.orEmpty()
-                                                if (isProxyma) {
-                                                    val saved = MmkvManager.decodeSettingsString("proxyma_last_key").orEmpty()
-                                                    if (saved.isNotEmpty()) activateKey(saved)
-                                                    else if (subUrl.isNotEmpty()) activateKey(subUrl)
-                                                } else if (subUrl.isNotEmpty()) {
-                                                    activateKey(subUrl)
+                                                if (isProxyma) MmkvManager.encodeSettings("proxyma_last_key", "")
+                                                MmkvManager.encodeSettings("sub_info_${group.id}", "")
+                                                MmkvManager.encodeSettings("sub_ratio_${group.id}", "")
+                                                scope.launch(Dispatchers.IO) {
+                                                    SettingsManager.removeSubscriptionWithDefault(group.id)
+                                                    val remainingGroups = MmkvManager.decodeSubscriptions()
+                                                    if (remainingGroups.isEmpty()) {
+                                                        MmkvManager.removeAllServer()
+                                                    }
+                                                    withContext(Dispatchers.Main) {
+                                                        val nextId = remainingGroups.firstOrNull()?.guid.orEmpty()
+                                                        if (nextId.isNotEmpty()) {
+                                                            onAction(MainAction.SelectGroup(nextId))
+                                                        }
+                                                        onAction(MainAction.RefreshGroups)
+                                                    }
                                                 }
                                             },
                                             modifier = Modifier.size(30.dp)
                                         ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Удалить", tint = Color(0xFFEF4444), modifier = Modifier.size(17.dp))
+                                        }                             
+                                        
                                             Icon(Icons.Rounded.Refresh, contentDescription = "Обновить", tint = ProxymaTheme.colors.accentCyan, modifier = Modifier.size(17.dp))
                                         }
                                         IconButton(
