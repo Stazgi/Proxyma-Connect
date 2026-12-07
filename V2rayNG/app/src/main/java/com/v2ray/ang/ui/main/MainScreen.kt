@@ -388,7 +388,7 @@ fun MainScreen(
                 }
 
                 if (totalImported > 0) {
-                    val importedServers = MmkvManager.decodeServerList()
+                    val importedServers = MmkvManager.decodeServerList(finalGroupId)
                     withContext(Dispatchers.Main) {
                         onAction(MainAction.RefreshGroups)
                         kotlinx.coroutines.delay(80)
@@ -521,7 +521,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text("Proxyma Connect", color = ProxymaTheme.colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("Защищённый туннель", color = ProxymaTheme.colors.accentCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text("Подключено", color = ProxymaTheme.colors.accentCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     }
                 }
 
@@ -583,7 +583,7 @@ fun MainScreen(
                         onClick = { onAction(MainAction.TestRealAllServers) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text("⚡ Проверить пинг", color = ProxymaTheme.colors.accentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("🔄 Проверить пинг", color = ProxymaTheme.colors.accentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -755,7 +755,7 @@ fun MainScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -786,6 +786,7 @@ fun MainScreen(
         }
     }
 }
+    
 @Composable
 private fun EmptyActivationCard(
     onScanQr: () -> Unit,
