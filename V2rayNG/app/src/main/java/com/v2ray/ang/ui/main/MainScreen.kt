@@ -101,7 +101,7 @@ private fun fetchSubscription(
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         val isProxyma = url.contains("proxymavpn", ignoreCase = true)
-        connection.setRequestProperty("User-Agent", "v2rayNG/1.9.39")
+        connection.setRequestProperty("User-Agent", if (isProxyma) "Happ/2.0.0" else "v2rayNG/1.9.39")
         connection.setRequestProperty("Accept-Encoding", "gzip")
         connection.setRequestProperty("X-HWID", deviceHwid)
         connection.setRequestProperty("X-Device-Model", deviceModel)
@@ -531,14 +531,6 @@ fun MainScreen(
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
-
-                val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
-                val autoSelectGroups = remember {
-    mutableStateMapOf<String, Boolean>().apply {
-        groups.forEach { g ->
-            this[g.id] = MmkvManager.decodeSettingsBool("auto_select_${g.id}", false)
-        }
-    }
  }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -704,25 +696,7 @@ fun MainScreen(
         }
 
         ServerLocationCard(
-            name = "⚡ [Автовыбор]",
-            protocol = bestPingText,
-            delayMillis = 0L,
-            isSelected = isAutoSelected,
-            onClick = {
-                autoSelectGroups[group.id] = true
-                MmkvManager.encodeSettings("auto_select_${group.id}", true)
-                if (uiState.selectedGroupId != group.id) {
-                    onAction(MainAction.SelectGroup(group.id))
-                }
-                val target = bestServer ?: groupServers.first()
-                onAction(MainAction.SelectServer(target.guid))
-                onAction(MainAction.TestRealAllServers)
-            }
-        )
-    }
- }
-                
-                            items(groupServers, key = { "${group.id}_${it.guid}" }) { server ->
+            items(groupServers, key = { "${group.id}_${it.guid}" }) { server ->
                                 val isSelected = server.guid == selectedGuid
                                 val protoLabel = remember(server.profile) {
                                     val raw = server.profile.configType.name
