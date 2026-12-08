@@ -746,7 +746,10 @@ fun MainScreen(
                                         onAction(MainAction.SelectServer(server.guid))
                                     }
                                 )
-                                                                
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
