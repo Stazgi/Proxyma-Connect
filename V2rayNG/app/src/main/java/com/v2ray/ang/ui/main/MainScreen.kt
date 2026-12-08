@@ -354,31 +354,77 @@ fun MainScreen(
                 }
                     if (trimmedDecoded.startsWith("[")) {
                     val arr = org.json.JSONArray(trimmedDecoded)
+                    val usedRemarks = mutableSetOf<String>()
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
-                        val remark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
-                        val cleanJson = obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                        val profile = CustomFmt.parse(cleanJson) ?: continue
-                        profile.remarks = remark
-                        profile.subscriptionId = finalGroupId
-                        val newGuid = Utils.getUuid()
-                        MmkvManager.encodeServerConfig(newGuid, profile)
-                        MmkvManager.encodeServerRaw(newGuid, cleanJson)
-                        totalImported++
-                    }
-                } else if (trimmedDecoded.startsWith("{")) {
+                        val rawRemark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
+                        var uniqueRemark = rawRemark
+                        var suffix = 2
+                        while (!usedRemarks.add(uniqueRemark)) {
+                            uniqueRemark = "$rawRemark ($suffix)"
+                            suffix++
+                        }
+
+                        val cleanObj = org.json.JSONObject(
+                            obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
+                        )
+                        cleanObj.remove("remarks")
+
+                        val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
+                        val orphanBefore = MmkvManager.decodeServerList("").toSet()
+
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = cleanObj.toString(),
+                            subid = finalGroupId,
+                            append = true
+                        )
+                        totalImported += c
+
+                        MmkvManager.decodeServerList("")
+                            .filter { it !in orphanBefore }
+                            .forEach { orphanGuid ->
+                                val cfg = MmkvManager.decodeServerConfig(orphanGuid)
+                                if (cfg != null) {
+                                    cfg.subscriptionId = finalGroupId
+                                    cfg.remarks = uniqueRemark
+                                    MmkvManager.encodeServerConfig(orphanGuid, cfg)
+                                }
+                            }
+
+                        MmkvManager.decodeServerList(finalGroupId)
+                            .filter { it !in beforeGuids }
+                            .forEach { newGuid ->
+                                val cfg = MmkvManager.decodeServerConfig(newGuid)
+                                if (cfg != null) {
+                                    cfg.remarks = uniqueRemark
+                                    MmkvManager.encodeServerConfig(newGuid, cfg)
+                                }
+                            }
+                        }
+                
+                    } else if (trimmedDecoded.startsWith("{")) {
                     val obj = org.json.JSONObject(trimmedDecoded)
                     val remark = obj.optString("remarks").trim().ifEmpty { "Сервер" }
-                    val cleanJson = obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                    val profile = CustomFmt.parse(cleanJson)
-                    if (profile != null) {
-                        profile.remarks = remark
-                        profile.subscriptionId = finalGroupId
-                        val newGuid = Utils.getUuid()
-                        MmkvManager.encodeServerConfig(newGuid, profile)
-                        MmkvManager.encodeServerRaw(newGuid, cleanJson)
-                        totalImported++
-                    }
+                    val cleanObj = org.json.JSONObject(
+                        obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
+                    )
+                    cleanObj.remove("remarks")
+                    val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
+                    val (c, _) = AngConfigManager.importBatchConfig(
+                        server = cleanObj.toString(),
+                        subid = finalGroupId,
+                        append = true
+                    )
+                    totalImported += c
+                    MmkvManager.decodeServerList(finalGroupId)
+                        .filter { it !in beforeGuids }
+                        .forEach { newGuid ->
+                            val cfg = MmkvManager.decodeServerConfig(newGuid)
+                            if (cfg != null) {
+                                cfg.remarks = remark
+                                MmkvManager.encodeServerConfig(newGuid, cfg)
+                            }
+                        }
                 } else {
                     val payloadToImport = trimmedDecoded.lineSequence()
                         .map { it.trim() }
@@ -1052,7 +1098,7 @@ private fun PowerConnectButton(
                 }
             }
         }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
         Surface(
             shape = CircleShape,
@@ -1060,10 +1106,13 @@ private fun PowerConnectButton(
             border = BorderStroke(
                 1.dp,
                 if (isRunning) ConnectedGreen.copy(alpha = 0.45f) else ProxymaTheme.colors.cardBorder
-            )
+            ),
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable { if (isRunning) onTestPing() }
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -1074,14 +1123,17 @@ private fun PowerConnectButton(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isRunning) "Подключено" else "Нажмите для подключения",
+                    text = if (isRunning) "Подключено" else "Отключено",
                     color = if (isRunning) ConnectedGreen else ProxymaTheme.colors.textPrimary,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
+                    letterSpacing = 0.4.sp
                 )
             }
         }
+    }
+}
+
 
         Spacer(modifier = Modifier.height(6.dp))
 
