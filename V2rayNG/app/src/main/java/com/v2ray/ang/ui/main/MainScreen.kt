@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.dto.EConfigType
+import com.v2ray.ang.dto.ProfileItem
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
@@ -252,7 +254,7 @@ fun MainScreen(
                     directSchemes.any { l.startsWith(it) }
                 }
 
-                                val isExternalUrl = !isDirectLink && (
+                    val isExternalUrl = !isDirectLink && (
                     cleanKey.startsWith("http://", ignoreCase = true) ||
                     cleanKey.startsWith("https://", ignoreCase = true) ||
                     (cleanKey.contains(".") && cleanKey.contains("/"))
@@ -344,7 +346,7 @@ fun MainScreen(
                     }
                 }
 
-                                val finalGroupId = importGroupId
+                val finalGroupId = importGroupId
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
@@ -354,51 +356,34 @@ fun MainScreen(
 
                 if (trimmedDecoded.startsWith("[")) {
                     val arr = org.json.JSONArray(trimmedDecoded)
-                    val usedRemarks = mutableSetOf<String>()
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
-                        val rawRemark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
-                        var uniqueRemark = rawRemark
-                        var suffix = 2
-                        while (!usedRemarks.add(uniqueRemark)) {
-                            uniqueRemark = "$rawRemark ($suffix)"
-                            suffix++
+                        val remark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
+                        // Чистим случайные пробелы в serverName (например, " vkvideo.ru" -> "vkvideo.ru")
+                        val cleanJson = obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
+                        val profile = ProfileItem.create(EConfigType.CUSTOM).apply {
+                            remarks = remark
+                            subscriptionId = finalGroupId
+                            description = cleanJson
                         }
-                        obj.put("remarks", uniqueRemark)
-
-                        val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = obj.toString(),
-                            subid = finalGroupId,
-                            append = true
-                        )
-                        totalImported += c
-
-                        MmkvManager.decodeServerList("").forEach { orphanGuid ->
-                            val cfg = MmkvManager.decodeServerConfig(orphanGuid)
-                            if (cfg != null) {
-                                cfg.subscriptionId = finalGroupId
-                                MmkvManager.encodeServerConfig(orphanGuid, cfg)
-                            }
-                        }
-
-                        val afterGuids = MmkvManager.decodeServerList(finalGroupId)
-                        val newGuid = afterGuids.firstOrNull { it !in beforeGuids }
-                        if (newGuid != null) {
-                            val cfg = MmkvManager.decodeServerConfig(newGuid)
-                            if (cfg != null && cfg.remarks != uniqueRemark) {
-                                cfg.remarks = uniqueRemark
-                                MmkvManager.encodeServerConfig(newGuid, cfg)
-                            }
-                        }
+                        val newGuid = Utils.getUuid()
+                        MmkvManager.encodeServerConfig(newGuid, profile)
+                        MmkvManager.encodeServerRaw(newGuid, cleanJson)
+                        totalImported++
                     }
                 } else if (trimmedDecoded.startsWith("{")) {
-                    val (c, _) = AngConfigManager.importBatchConfig(
-                        server = trimmedDecoded,
-                        subid = finalGroupId,
-                        append = true
-                    )
-                    totalImported += c
+                    val obj = org.json.JSONObject(trimmedDecoded)
+                    val remark = obj.optString("remarks").trim().ifEmpty { "Сервер" }
+                    val cleanJson = obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
+                    val profile = ProfileItem.create(EConfigType.CUSTOM).apply {
+                        remarks = remark
+                        subscriptionId = finalGroupId
+                        description = cleanJson
+                    }
+                    val newGuid = Utils.getUuid()
+                    MmkvManager.encodeServerConfig(newGuid, profile)
+                    MmkvManager.encodeServerRaw(newGuid, cleanJson)
+                    totalImported++
                 } else {
                     val payloadToImport = trimmedDecoded.lineSequence()
                         .map { it.trim() }
@@ -415,14 +400,6 @@ fun MainScreen(
                             append = true
                         )
                         totalImported += c
-                    }
-                }
-
-                MmkvManager.decodeServerList("").forEach { orphanGuid ->
-                    val cfg = MmkvManager.decodeServerConfig(orphanGuid)
-                    if (cfg != null) {
-                        cfg.subscriptionId = finalGroupId
-                        MmkvManager.encodeServerConfig(orphanGuid, cfg)
                     }
                 }
                 
