@@ -44,8 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
-import com.v2ray.ang.dto.EConfigType
-import com.v2ray.ang.dto.ProfileItem
+import com.v2ray.ang.fmt.CustomFmt
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
@@ -353,19 +352,15 @@ fun MainScreen(
                 if (!isDirectLink) {
                     MmkvManager.removeServerViaSubid(finalGroupId)
                 }
-
-                if (trimmedDecoded.startsWith("[")) {
+                    if (trimmedDecoded.startsWith("[")) {
                     val arr = org.json.JSONArray(trimmedDecoded)
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
                         val remark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
-                        // Чистим случайные пробелы в serverName (например, " vkvideo.ru" -> "vkvideo.ru")
                         val cleanJson = obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                        val profile = ProfileItem.create(EConfigType.CUSTOM).apply {
-                            remarks = remark
-                            subscriptionId = finalGroupId
-                            description = cleanJson
-                        }
+                        val profile = CustomFmt.parse(cleanJson) ?: continue
+                        profile.remarks = remark
+                        profile.subscriptionId = finalGroupId
                         val newGuid = Utils.getUuid()
                         MmkvManager.encodeServerConfig(newGuid, profile)
                         MmkvManager.encodeServerRaw(newGuid, cleanJson)
@@ -375,15 +370,15 @@ fun MainScreen(
                     val obj = org.json.JSONObject(trimmedDecoded)
                     val remark = obj.optString("remarks").trim().ifEmpty { "Сервер" }
                     val cleanJson = obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                    val profile = ProfileItem.create(EConfigType.CUSTOM).apply {
-                        remarks = remark
-                        subscriptionId = finalGroupId
-                        description = cleanJson
+                    val profile = CustomFmt.parse(cleanJson)
+                    if (profile != null) {
+                        profile.remarks = remark
+                        profile.subscriptionId = finalGroupId
+                        val newGuid = Utils.getUuid()
+                        MmkvManager.encodeServerConfig(newGuid, profile)
+                        MmkvManager.encodeServerRaw(newGuid, cleanJson)
+                        totalImported++
                     }
-                    val newGuid = Utils.getUuid()
-                    MmkvManager.encodeServerConfig(newGuid, profile)
-                    MmkvManager.encodeServerRaw(newGuid, cleanJson)
-                    totalImported++
                 } else {
                     val payloadToImport = trimmedDecoded.lineSequence()
                         .map { it.trim() }
