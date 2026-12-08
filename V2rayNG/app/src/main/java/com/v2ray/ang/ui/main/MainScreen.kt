@@ -533,7 +533,13 @@ fun MainScreen(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
-
+                val autoSelectGroups = remember {
+    mutableStateMapOf<String, Boolean>().apply {
+        groups.forEach { g ->
+            this[g.id] = MmkvManager.decodeSettingsBool("auto_select_${g.id}", false)
+        }
+    }
+ }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -686,6 +692,36 @@ fun MainScreen(
                         }
 
                         if (isExpanded) {
+                            if (groupServers.size > 1) {
+    item(key = "auto_${group.id}") {
+        val isAutoSelected = autoSelectGroups[group.id] == true
+        val bestServer = remember(groupServers) {
+            groupServers.filter { it.testDelayMillis > 0 }.minByOrNull { it.testDelayMillis }
+        }
+        val bestPingText = when {
+            bestServer != null -> "VLESS • ${bestServer.testDelayMillis} мс (${bestServer.profile.remarks})"
+            else -> "АВТОМАТИЧЕСКИЙ ВЫБОР ЛУЧШЕГО СЕРВЕРА"
+        }
+
+        ServerLocationCard(
+            name = "⚡ [Автовыбор]",
+            protocol = bestPingText,
+            delayMillis = 0L,
+            isSelected = isAutoSelected,
+            onClick = {
+                autoSelectGroups[group.id] = true
+                MmkvManager.encodeSettings("auto_select_${group.id}", true)
+                if (uiState.selectedGroupId != group.id) {
+                    onAction(MainAction.SelectGroup(group.id))
+                }
+                val target = bestServer ?: groupServers.first()
+                onAction(MainAction.SelectServer(target.guid))
+                onAction(MainAction.TestRealAllServers)
+            }
+        )
+    }
+ }
+                
                             items(groupServers, key = { "${group.id}_${it.guid}" }) { server ->
                                 val isSelected = server.guid == selectedGuid
                                 val protoLabel = remember(server.profile) {
@@ -704,6 +740,23 @@ fun MainScreen(
                                     delayMillis = server.testDelayMillis,
                                     isSelected = isSelected,
                                     onClick = {
+                                    val isSelected = server.guid == selectedGuid && autoSelectGroups[group.id] != true
+                                     // ...
+                                     onClick = {
+                                     autoSelectGroups[group.id] = false
+    
+                                         MmkvManager.encodeSettings("auto_select_${group.id}", false)
+    
+                                         if (uiState.selectedGroupId != group.id) {
+        
+                                             onAction(MainAction.SelectGroup(group.id))
+    
+                                         }
+    
+                                         onAction(MainAction.SelectServer(server.guid))
+
+                                     }
+
                                         if (uiState.selectedGroupId != group.id) {
                                             onAction(MainAction.SelectGroup(group.id))
                                         }
