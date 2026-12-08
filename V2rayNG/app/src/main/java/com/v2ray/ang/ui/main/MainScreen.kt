@@ -1244,7 +1244,6 @@ private fun KeyInputDialog(
         }
     )
 }
-
 @Composable
 private fun VpnDisclosureDialog(
     onAccept: () -> Unit,
@@ -1302,4 +1301,5 @@ private fun VpnDisclosureDialog(
             }
         }
     )
+}
 }
