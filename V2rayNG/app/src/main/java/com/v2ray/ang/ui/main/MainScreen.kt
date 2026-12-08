@@ -344,30 +344,55 @@ fun MainScreen(
                     }
                 }
 
-                val finalGroupId = importGroupId
+                                val finalGroupId = importGroupId
                 val trimmedDecoded = decodedText.trim()
                 var totalImported = 0
 
                 if (!isDirectLink) {
                     MmkvManager.removeServerViaSubid(finalGroupId)
                 }
-                    
+
                 if (trimmedDecoded.startsWith("[")) {
-                    val (c, _) = AngConfigManager.importBatchConfig(
-                        server = trimmedDecoded,
-                        subid = finalGroupId,
-                        append = true
-                    )
-                    totalImported += c
-                    MmkvManager.decodeServerList("").forEach { orphanGuid ->
-                        val cfg = MmkvManager.decodeServerConfig(orphanGuid)
-                        if (cfg != null) {
-                            cfg.subscriptionId = finalGroupId
-                            MmkvManager.encodeServerConfig(orphanGuid, cfg)
+                    val arr = org.json.JSONArray(trimmedDecoded)
+                    val usedRemarks = mutableSetOf<String>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val rawRemark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
+                        var uniqueRemark = rawRemark
+                        var suffix = 2
+                        while (!usedRemarks.add(uniqueRemark)) {
+                            uniqueRemark = "$rawRemark ($suffix)"
+                            suffix++
+                        }
+                        obj.put("remarks", uniqueRemark)
+
+                        val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
+                        val (c, _) = AngConfigManager.importBatchConfig(
+                            server = obj.toString(),
+                            subid = finalGroupId,
+                            append = true
+                        )
+                        totalImported += c
+
+                        MmkvManager.decodeServerList("").forEach { orphanGuid ->
+                            val cfg = MmkvManager.decodeServerConfig(orphanGuid)
+                            if (cfg != null) {
+                                cfg.subscriptionId = finalGroupId
+                                MmkvManager.encodeServerConfig(orphanGuid, cfg)
+                            }
+                        }
+
+                        val afterGuids = MmkvManager.decodeServerList(finalGroupId)
+                        val newGuid = afterGuids.firstOrNull { it !in beforeGuids }
+                        if (newGuid != null) {
+                            val cfg = MmkvManager.decodeServerConfig(newGuid)
+                            if (cfg != null && cfg.remarks != uniqueRemark) {
+                                cfg.remarks = uniqueRemark
+                                MmkvManager.encodeServerConfig(newGuid, cfg)
+                            }
                         }
                     }
                 } else if (trimmedDecoded.startsWith("{")) {
-                                    
                     val (c, _) = AngConfigManager.importBatchConfig(
                         server = trimmedDecoded,
                         subid = finalGroupId,
@@ -393,6 +418,14 @@ fun MainScreen(
                     }
                 }
 
+                MmkvManager.decodeServerList("").forEach { orphanGuid ->
+                    val cfg = MmkvManager.decodeServerConfig(orphanGuid)
+                    if (cfg != null) {
+                        cfg.subscriptionId = finalGroupId
+                        MmkvManager.encodeServerConfig(orphanGuid, cfg)
+                    }
+                }
+                
                 if (totalImported > 0) {
                     val importedServers = MmkvManager.decodeServerList(finalGroupId)
                     withContext(Dispatchers.Main) {
@@ -542,10 +575,9 @@ fun MainScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val hasAnyServers = remember(groups, allServers) {
-                allServers.isNotEmpty() || groups.any { MmkvManager.decodeServerList(it.id).isNotEmpty() }
-            }
-
+            val groupServers = serversByGroup[group.id].orEmpty()
+            if (groupServers.isEmpty() && group.remarks.equals("Default", ignoreCase = true) && groups.size > 1) return@forEach
+        }
             if (!hasAnyServers && !isLoading) {
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
