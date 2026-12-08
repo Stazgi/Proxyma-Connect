@@ -347,92 +347,12 @@ fun MainScreen(
 
                 val finalGroupId = importGroupId
                 val trimmedDecoded = decodedText.trim()
-                var totalImported = 0
 
-                if (!isDirectLink) {
-                    MmkvManager.removeServerViaSubid(finalGroupId)
-                }
-                    if (trimmedDecoded.startsWith("[")) {
-                    val arr = org.json.JSONArray(trimmedDecoded)
-                    val usedRemarks = mutableSetOf<String>()
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val rawRemark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
-                        var uniqueRemark = rawRemark
-                        var suffix = 2
-                        while (!usedRemarks.add(uniqueRemark)) {
-                            uniqueRemark = "$rawRemark ($suffix)"
-                            suffix++
-                        }
-
-                        val cleanObj = org.json.JSONObject(
-                            obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                        )
-                        cleanObj.put("remarks", uniqueRemark)
-
-                        val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
-                        val orphanBefore = MmkvManager.decodeServerList("").toSet()
-
-                        // Передаём как массив из 1 элемента "[{...}]", чтобы сработал нативный парсер массивов AngConfigManager!
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = "[$cleanObj]",
-                            subid = finalGroupId,
-                            append = true
-                        )
-                        totalImported += c
-
-                        MmkvManager.decodeServerList("")
-                            .filter { it !in orphanBefore }
-                            .forEach { orphanGuid ->
-                                val cfg = MmkvManager.decodeServerConfig(orphanGuid)
-                                if (cfg != null) {
-                                    cfg.subscriptionId = finalGroupId
-                                    cfg.remarks = uniqueRemark
-                                    MmkvManager.encodeServerConfig(orphanGuid, cfg)
-                                }
-                            }
-
-                        MmkvManager.decodeServerList(finalGroupId)
-                            .filter { it !in beforeGuids }
-                            .forEach { newGuid ->
-                                val cfg = MmkvManager.decodeServerConfig(newGuid)
-                                if (cfg != null && cfg.remarks != uniqueRemark) {
-                                    cfg.remarks = uniqueRemark
-                                    MmkvManager.encodeServerConfig(newGuid, cfg)
-                                }
-                            }
-                    }
-                } else if (trimmedDecoded.startsWith("{")) {
-                    val obj = org.json.JSONObject(trimmedDecoded)
-                    val remark = obj.optString("remarks").trim().ifEmpty { "Сервер" }
-                    val cleanObj = org.json.JSONObject(
-                        obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                    )
-                    cleanObj.put("remarks", remark)
-                    val (c, _) = AngConfigManager.importBatchConfig(
-                        server = "[$cleanObj]",
-                        subid = finalGroupId,
-                        append = true
-                    )
-                    totalImported += c
-                } else {
-                    val payloadToImport = trimmedDecoded.lineSequence()
-                        .map { it.trim() }
-                        .filter { line ->
-                            val l = line.lowercase()
-                            directSchemes.any { l.startsWith(it) }
-                        }
-                        .joinToString("\n")
-
-                    if (payloadToImport.isNotEmpty()) {
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = payloadToImport,
-                            subid = finalGroupId,
-                            append = true
-                        )
-                        totalImported += c
-                    }
-                }
+                val (totalImported, _) = AngConfigManager.importBatchConfig(
+                    server = trimmedDecoded,
+                    subid = finalGroupId,
+                    append = isDirectLink
+                )
                 
                 if (totalImported > 0) {
                     val importedServers = MmkvManager.decodeServerList(finalGroupId)
