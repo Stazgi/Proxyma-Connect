@@ -101,7 +101,7 @@ private fun fetchSubscription(
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         val isProxyma = url.contains("proxymavpn", ignoreCase = true)
-        connection.setRequestProperty("User-Agent", "Happ/2.0.0")
+        connection.setRequestProperty("User-Agent", "v2rayNG/1.9.39")
         connection.setRequestProperty("Accept-Encoding", "gzip")
         connection.setRequestProperty("X-HWID", deviceHwid)
         connection.setRequestProperty("X-Device-Model", deviceModel)
@@ -170,11 +170,11 @@ private fun fetchSubscription(
                 parsedUserInfo = "$trafficText$dateText"
             }
         }
-                val payload = if (rawBody.contains("://") || rawBody.startsWith("{") || rawBody.startsWith("[")) {
-            rawBody
-        } else {
-            decodeBase64Safe(rawBody)
-        }
+    val payload = if (rawBody.contains("://") || rawBody.startsWith("{") || rawBody.startsWith("[")) {
+    rawBody
+} else {
+    decodeBase64Safe(rawBody)
+                }
 
         return SubscriptionFetchResult(
             payload = payload,
