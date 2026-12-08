@@ -744,17 +744,13 @@ fun MainScreen(
                                      // ...
                                      onClick = {
                                      autoSelectGroups[group.id] = false
-    
                                          MmkvManager.encodeSettings("auto_select_${group.id}", false)
-    
                                          if (uiState.selectedGroupId != group.id) {
-        
                                              onAction(MainAction.SelectGroup(group.id))
     
                                          }
-    
+                                    )
                                          onAction(MainAction.SelectServer(server.guid))
-
                                      }
 
                                         if (uiState.selectedGroupId != group.id) {
