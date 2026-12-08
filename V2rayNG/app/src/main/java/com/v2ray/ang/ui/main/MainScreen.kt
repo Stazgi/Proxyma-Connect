@@ -740,29 +740,13 @@ fun MainScreen(
                                     delayMillis = server.testDelayMillis,
                                     isSelected = isSelected,
                                     onClick = {
-                                    val isSelected = server.guid == selectedGuid && autoSelectGroups[group.id] != true
-                                     // ...
-                                     onClick = {
-                                     autoSelectGroups[group.id] = false
-                                         MmkvManager.encodeSettings("auto_select_${group.id}", false)
-                                         if (uiState.selectedGroupId != group.id) {
-                                             onAction(MainAction.SelectGroup(group.id))
-    
-                                         }
-                                    )
-                                         onAction(MainAction.SelectServer(server.guid))
-                                     }
-
                                         if (uiState.selectedGroupId != group.id) {
                                             onAction(MainAction.SelectGroup(group.id))
                                         }
                                         onAction(MainAction.SelectServer(server.guid))
                                     }
                                 )
-                            }
-                        }
-                    }
-                }
+                                                                
 
                 Spacer(modifier = Modifier.height(10.dp))
 
