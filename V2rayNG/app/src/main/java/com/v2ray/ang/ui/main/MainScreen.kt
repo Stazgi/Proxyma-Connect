@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -44,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
-import com.v2ray.ang.fmt.CustomFmt
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
@@ -63,12 +61,11 @@ import java.util.Locale
 
 private val PROXYMA_SUB_BASE_URL = com.v2ray.ang.BuildConfig.SUB_BASE_URL
 private const val TELEGRAM_BOT_DEEP_LINK = "tg://resolve?domain=ProxymaVPN_robot&start=app_login"
-private const val FULL_TELEGRAM_BOT_URL = "https://t.me/ProxymaVPN_robot"
-private const val FULL_PRIVACY_POLICY_URL = "https://github.com/Stazgi/Proxyma-Connect/blob/master/PRIVACY.md"
+private const val FULL_TELEGRAM_BOT_URL = "https://t.me"
+private const val FULL_PRIVACY_POLICY_URL = "https://github.com"
 
 private val AccentIndigo = Color(0xFF6366F1)
 private val ConnectedGreen = Color(0xFF10B981)
-
 private data class SubscriptionFetchResult(
     val payload: String,
     val title: String?,
@@ -90,6 +87,7 @@ private fun decodeBase64Safe(raw: String): String {
         String(android.util.Base64.decode(cleanBase64, android.util.Base64.DEFAULT), Charsets.UTF_8)
     }
 }
+
 private fun fetchSubscription(
     url: String,
     deviceHwid: String,
@@ -170,11 +168,12 @@ private fun fetchSubscription(
                 parsedUserInfo = "$trafficText$dateText"
             }
         }
-    val payload = if (rawBody.contains("://") || rawBody.startsWith("{") || rawBody.startsWith("[")) {
-    rawBody
-} else {
-    decodeBase64Safe(rawBody)
-                }
+
+        val payload = if (rawBody.contains("://") || rawBody.startsWith("{") || rawBody.startsWith("[")) {
+            rawBody
+        } else {
+            decodeBase64Safe(rawBody)
+        }
 
         return SubscriptionFetchResult(
             payload = payload,
@@ -186,7 +185,6 @@ private fun fetchSubscription(
         connection.disconnect()
     }
 }
-
 @Composable
 fun MainScreen(
     mainViewModel: MainViewModel,
@@ -237,8 +235,7 @@ fun MainScreen(
     var hasAcceptedDisclosure by remember {
         mutableStateOf(MmkvManager.decodeSettingsBool("vpn_disclosure_accepted", false))
     }
-
-    fun activateKey(rawUuid: String) {
+        fun activateKey(rawUuid: String) {
         val cleanKey = rawUuid.trim()
         if (cleanKey.isEmpty()) return
 
@@ -253,7 +250,7 @@ fun MainScreen(
                     directSchemes.any { l.startsWith(it) }
                 }
 
-                    val isExternalUrl = !isDirectLink && (
+                val isExternalUrl = !isDirectLink && (
                     cleanKey.startsWith("http://", ignoreCase = true) ||
                     cleanKey.startsWith("https://", ignoreCase = true) ||
                     (cleanKey.contains(".") && cleanKey.contains("/"))
@@ -353,7 +350,7 @@ fun MainScreen(
                     subid = finalGroupId,
                     append = isDirectLink
                 )
-                
+
                 if (totalImported > 0) {
                     val importedServers = MmkvManager.decodeServerList(finalGroupId)
                     withContext(Dispatchers.Main) {
@@ -386,7 +383,7 @@ fun MainScreen(
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
-                            } catch (e: Exception) {
+            } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(
                         context,
@@ -397,8 +394,7 @@ fun MainScreen(
             }
         }
     }
-
-    val activity = context as? MainActivity
+            val activity = context as? MainActivity
     val incomingKey = activity?.incomingAuthKey?.value
     LaunchedEffect(incomingKey) {
         if (!incomingKey.isNullOrEmpty()) {
@@ -470,7 +466,7 @@ fun MainScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -487,7 +483,12 @@ fun MainScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text("Proxyma Connect", color = ProxymaTheme.colors.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                        Text("Подключено", color = ProxymaTheme.colors.accentCyan, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = if (isRunning) "Подключено" else "Готов к работе",
+                            color = if (isRunning) ConnectedGreen else ProxymaTheme.colors.accentCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
 
@@ -502,13 +503,11 @@ fun MainScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            val hasAnyServers = remember(groups, allServers) {
+                        val hasAnyServers = remember(groups, allServers) {
                 allServers.isNotEmpty() || groups.any { MmkvManager.decodeServerList(it.id).isNotEmpty() }
             }
 
             if (!hasAnyServers && !isLoading) {
-                
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
@@ -531,7 +530,9 @@ fun MainScreen(
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
- }
+
+                val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -554,7 +555,7 @@ fun MainScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                val serversByGroup = groups.associate { group ->
+                                val serversByGroup = groups.associate { group ->
                     group.id to mainViewModel.serversForGroup(group.id).collectAsStateWithLifecycle().value
                 }
 
@@ -567,7 +568,7 @@ fun MainScreen(
                     groups.forEach { group ->
                         val groupServers = serversByGroup[group.id].orEmpty()
                         if (groupServers.isEmpty() && group.remarks.equals("Default", ignoreCase = true) && groups.size > 1) return@forEach
-                        
+
                         val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
 
                         item(key = "header_${group.id}") {
@@ -594,7 +595,7 @@ fun MainScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                         Icon(
                                             imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
                                             contentDescription = null,
@@ -637,7 +638,7 @@ fun MainScreen(
                                         }
                                     }
 
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                         IconButton(
                                             onClick = {
                                                 val subUrl = MmkvManager.decodeSubscriptions()
@@ -683,20 +684,8 @@ fun MainScreen(
                             }
                         }
 
-                        if (isExpanded) {
-                            if (groupServers.size > 1) {
-    item(key = "auto_${group.id}") {
-        val isAutoSelected = autoSelectGroups[group.id] == true
-        val bestServer = remember(groupServers) {
-            groupServers.filter { it.testDelayMillis > 0 }.minByOrNull { it.testDelayMillis }
-        }
-        val bestPingText = when {
-            bestServer != null -> "VLESS • ${bestServer.testDelayMillis} мс (${bestServer.profile.remarks})"
-            else -> "АВТОМАТИЧЕСКИЙ ВЫБОР ЛУЧШЕГО СЕРВЕРА"
-        }
-
-        ServerLocationCard(
-            items(groupServers, key = { "${group.id}_${it.guid}" }) { server ->
+                                                if (isExpanded) {
+                            items(groupServers, key = { "${group.id}_${it.guid}" }) { server ->
                                 val isSelected = server.guid == selectedGuid
                                 val protoLabel = remember(server.profile) {
                                     val raw = server.profile.configType.name
@@ -725,7 +714,7 @@ fun MainScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -756,6 +745,7 @@ fun MainScreen(
         }
     }
 }
+
 @Composable
 private fun EmptyActivationCard(
     onScanQr: () -> Unit,
@@ -845,7 +835,8 @@ private fun EmptyActivationCard(
                         cursorColor = ProxymaTheme.colors.accentCyan
                     )
                 )
-                                Spacer(modifier = Modifier.height(8.dp))
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -906,7 +897,6 @@ private fun EmptyActivationCard(
         }
     }
 }
-
 @Composable
 private fun PowerConnectButton(
     isRunning: Boolean,
@@ -925,7 +915,7 @@ private fun PowerConnectButton(
         ),
         label = "scale"
     )
-        val primaryGlow by animateColorAsState(
+    val primaryGlow by animateColorAsState(
         targetValue = if (isRunning) ConnectedGreen else AccentIndigo,
         animationSpec = tween(450),
         label = "primaryGlow"
@@ -1018,7 +1008,8 @@ private fun PowerConnectButton(
                 }
             }
         }
-                Spacer(modifier = Modifier.height(12.dp))
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Surface(
             shape = CircleShape,
@@ -1053,7 +1044,6 @@ private fun PowerConnectButton(
         }
     }
 }
-
 @Composable
 private fun ServerLocationCard(
     name: String,
@@ -1085,7 +1075,7 @@ private fun ServerLocationCard(
             color = if (isSelected) ProxymaTheme.colors.accentCyan else ProxymaTheme.colors.cardBorder
         )
     ) {
-                Row(
+        Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -1138,7 +1128,6 @@ private fun ServerLocationCard(
         }
     }
 }
-
 @Composable
 private fun KeyInputDialog(
     isLoading: Boolean,
@@ -1177,7 +1166,7 @@ private fun KeyInputDialog(
                 ) {
                     Text("✈ Войти через Telegram", color = ProxymaTheme.colors.accentCyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
-                                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     "Или вставьте ключ (UUID), ссылку (https://...) или QR-код:",
                     color = ProxymaTheme.colors.textSecondary,
@@ -1302,4 +1291,5 @@ private fun VpnDisclosureDialog(
         }
     )
 }
-}
+
+        
