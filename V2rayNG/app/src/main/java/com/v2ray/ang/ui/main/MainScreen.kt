@@ -575,10 +575,12 @@ fun MainScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val groupServers = serversByGroup[group.id].orEmpty()
-            if (groupServers.isEmpty() && group.remarks.equals("Default", ignoreCase = true) && groups.size > 1) return@forEach
-        }
+            val hasAnyServers = remember(groups, allServers) {
+                allServers.isNotEmpty() || groups.any { MmkvManager.decodeServerList(it.id).isNotEmpty() }
+            }
+
             if (!hasAnyServers && !isLoading) {
+                
                 EmptyActivationCard(
                     onScanQr = { launchQrScanner() },
                     onActivate = { uuid -> activateKey(uuid) }
@@ -638,8 +640,8 @@ fun MainScreen(
                 ) {
                     groups.forEach { group ->
                         val groupServers = serversByGroup[group.id].orEmpty()
-                        if (groupServers.isEmpty() && groups.size > 1) return@forEach
-
+                        if (groupServers.isEmpty() && group.remarks.equals("Default", ignoreCase = true) && groups.size > 1) return@forEach
+                        
                         val isExpanded = expandedGroups[group.id] ?: (group.id == activeGroup?.id)
 
                         item(key = "header_${group.id}") {
