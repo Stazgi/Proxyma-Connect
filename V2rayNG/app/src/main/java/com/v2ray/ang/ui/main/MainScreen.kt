@@ -354,77 +354,41 @@ fun MainScreen(
                 }
                     if (trimmedDecoded.startsWith("[")) {
                     val arr = org.json.JSONArray(trimmedDecoded)
-                    val usedRemarks = mutableSetOf<String>()
+                    val socksPort = SettingsManager.getSocksPort()
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
-                        val rawRemark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
-                        var uniqueRemark = rawRemark
-                        var suffix = 2
-                        while (!usedRemarks.add(uniqueRemark)) {
-                            uniqueRemark = "$rawRemark ($suffix)"
-                            suffix++
-                        }
-
-                        val cleanObj = org.json.JSONObject(
-                            obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                        )
-                        cleanObj.remove("remarks")
-
-                        val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
-                        val orphanBefore = MmkvManager.decodeServerList("").toSet()
-
-                        val (c, _) = AngConfigManager.importBatchConfig(
-                            server = cleanObj.toString(),
-                            subid = finalGroupId,
-                            append = true
-                        )
-                        totalImported += c
-
-                        MmkvManager.decodeServerList("")
-                            .filter { it !in orphanBefore }
-                            .forEach { orphanGuid ->
-                                val cfg = MmkvManager.decodeServerConfig(orphanGuid)
-                                if (cfg != null) {
-                                    cfg.subscriptionId = finalGroupId
-                                    cfg.remarks = uniqueRemark
-                                    MmkvManager.encodeServerConfig(orphanGuid, cfg)
-                                }
-                            }
-
-                        MmkvManager.decodeServerList(finalGroupId)
-                            .filter { it !in beforeGuids }
-                            .forEach { newGuid ->
-                                val cfg = MmkvManager.decodeServerConfig(newGuid)
-                                if (cfg != null) {
-                                    cfg.remarks = uniqueRemark
-                                    MmkvManager.encodeServerConfig(newGuid, cfg)
-                                }
-                            }
-                        }
-                
-                    } else if (trimmedDecoded.startsWith("{")) {
+                        val remark = obj.optString("remarks").trim().ifEmpty { "Локация ${i + 1}" }
+                        // 1. Чистим пробелы в serverName
+                        // 2. Синхронизируем локальный порт inbound со SettingsManager.getSocksPort() для работы пинга и VPN
+                        val cleanJson = obj.toString()
+                            .replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
+                            .replace("\"port\": 10808", "\"port\": $socksPort")
+                            .replace("\"port\":10808", "\"port\":$socksPort")
+                        val profile = CustomFmt.parse(cleanJson) ?: continue
+                        profile.remarks = remark
+                        profile.subscriptionId = finalGroupId
+                        val newGuid = Utils.getUuid()
+                        MmkvManager.encodeServerConfig(newGuid, profile)
+                        MmkvManager.encodeServerRaw(newGuid, cleanJson)
+                        totalImported++
+                    }
+                } else if (trimmedDecoded.startsWith("{")) {
                     val obj = org.json.JSONObject(trimmedDecoded)
                     val remark = obj.optString("remarks").trim().ifEmpty { "Сервер" }
-                    val cleanObj = org.json.JSONObject(
-                        obj.toString().replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
-                    )
-                    cleanObj.remove("remarks")
-                    val beforeGuids = MmkvManager.decodeServerList(finalGroupId).toSet()
-                    val (c, _) = AngConfigManager.importBatchConfig(
-                        server = cleanObj.toString(),
-                        subid = finalGroupId,
-                        append = true
-                    )
-                    totalImported += c
-                    MmkvManager.decodeServerList(finalGroupId)
-                        .filter { it !in beforeGuids }
-                        .forEach { newGuid ->
-                            val cfg = MmkvManager.decodeServerConfig(newGuid)
-                            if (cfg != null) {
-                                cfg.remarks = remark
-                                MmkvManager.encodeServerConfig(newGuid, cfg)
-                            }
-                        }
+                    val socksPort = SettingsManager.getSocksPort()
+                    val cleanJson = obj.toString()
+                        .replace(Regex("\"serverName\"\\s*:\\s*\"\\s+"), "\"serverName\": \"")
+                        .replace("\"port\": 10808", "\"port\": $socksPort")
+                        .replace("\"port\":10808", "\"port\":$socksPort")
+                    val profile = CustomFmt.parse(cleanJson)
+                    if (profile != null) {
+                        profile.remarks = remark
+                        profile.subscriptionId = finalGroupId
+                        val newGuid = Utils.getUuid()
+                        MmkvManager.encodeServerConfig(newGuid, profile)
+                        MmkvManager.encodeServerRaw(newGuid, cleanJson)
+                        totalImported++
+                    }
                 } else {
                     val payloadToImport = trimmedDecoded.lineSequence()
                         .map { it.trim() }
