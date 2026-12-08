@@ -1133,34 +1133,6 @@ private fun PowerConnectButton(
         }
     }
 }
-        
-    Spacer(modifier = Modifier.height(6.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { if (isRunning) onTestPing() }
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-        ) {
-            if (isRunning) {
-                Icon(
-                    imageVector = Icons.Rounded.Bolt,
-                    contentDescription = null,
-                    tint = Color(0xFFFBBF24),
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            Text(
-                text = statusText,
-                color = ProxymaTheme.colors.textSecondary,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
 
 @Composable
 private fun ServerLocationCard(
