@@ -99,7 +99,7 @@ private fun fetchSubscription(
         connection.connectTimeout = 10_000
         connection.readTimeout = 10_000
         val isProxyma = url.contains("proxymavpn", ignoreCase = true)
-        connection.setRequestProperty("User-Agent", if (isProxyma) "Happ/2.0.0" else "v2rayNG/1.9.39")
+        connection.setRequestProperty("User-Agent", "Happ/2.0.0")
         connection.setRequestProperty("Accept-Encoding", "gzip")
         connection.setRequestProperty("X-HWID", deviceHwid)
         connection.setRequestProperty("X-Device-Model", deviceModel)
