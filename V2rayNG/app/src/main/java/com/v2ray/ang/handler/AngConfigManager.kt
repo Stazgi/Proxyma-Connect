@@ -374,18 +374,30 @@ object AngConfigManager {
             return 0
         }
             if (server.contains("\"outbounds\"")) {
-            try {
-                val serverList: Array<Any> =
-                    JsonUtil.fromJson(server, Array<Any>::class.java) ?: arrayOf()
-
-                if (serverList.isNotEmpty()) {
-                    val configs = serverList.reversed().map { srv ->
-                        val config = CustomFmt.parse(JsonUtil.toJson(srv))
+                        try {
+                val allowedKeys = setOf(
+                    "remarks", "log", "dns", "routing", "inbounds",
+                    "outbounds", "policy", "stats", "fakedns", "burstObservatory", "observatory"
+                )
+                val jsonArray = org.json.JSONArray(server)
+                if (jsonArray.length() > 0) {
+                    val configs = (jsonArray.length() - 1 downTo 0).map { idx ->
+                        val rawObj = jsonArray.getJSONObject(idx)
+                        val cleanObj = org.json.JSONObject()
+                        val keys = rawObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            if (k in allowedKeys) {
+                                cleanObj.put(k, rawObj.get(k))
+                            }
+                        }
+                        val cleanJson = cleanObj.toString(2)
+                        val config = CustomFmt.parse(cleanJson)
                         config.subscriptionId = subid
                         config.description = generateDescription(config)
                         ParsedProfile(
                             profile = config,
-                            rawConfig = JsonUtil.toJsonPretty(srv) ?: "",
+                            rawConfig = cleanJson,
                         )
                     }
                     commitProfiles(configs, subid, append)
