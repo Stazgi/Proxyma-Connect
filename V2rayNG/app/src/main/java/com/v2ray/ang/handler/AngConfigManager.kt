@@ -309,6 +309,7 @@ object AngConfigManager {
 
         fun buildIdentity(p: ProfileItem): String {
             return listOf(
+                if (p.configType == EConfigType.CUSTOM) p.remarks?.trim() else "",
                 p.server?.trim(),
                 p.serverPort?.trim(),
                 p.password?.trim(),
@@ -319,6 +320,7 @@ object AngConfigManager {
                 p.publicKey?.trim()
             ).joinToString(":")
         }
+                
 
         if (append) {
             val allGuids = LinkedHashSet<String>()
