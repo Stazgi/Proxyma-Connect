@@ -307,11 +307,43 @@ object AngConfigManager {
             }
         }
 
+        // 1. Убираем новое поле httpMethod из burstObservatory.pingConfig
+        cleanObj.optJSONObject("burstObservatory")
+            ?.optJSONObject("pingConfig")
+            ?.remove("httpMethod")
+
+        // 2. Убираем geosite:/geoip: из DNS серверов (чтобы не падало без кастомного geosite.dat)
+        cleanObj.optJSONObject("dns")?.let { dnsObj ->
+            val servers = dnsObj.optJSONArray("servers")
+            if (servers != null) {
+                val cleanServers = org.json.JSONArray()
+                for (i in 0 until servers.length()) {
+                    val srv = servers.opt(i)
+                    if (srv is org.json.JSONObject) {
+                        val srvStr = srv.toString()
+                        if (!srvStr.contains("geosite:") && !srvStr.contains("geoip:")) {
+                            cleanServers.put(srv)
+                        }
+                    } else if (srv is String && !srv.contains("geosite:") && !srv.contains("geoip:")) {
+                        cleanServers.put(srv)
+                    }
+                }
+                if (cleanServers.length() > 0) {
+                    dnsObj.put("servers", cleanServers)
+                } else {
+                    cleanObj.remove("dns")
+                }
+            }
+        }
+
+        // 3. Конвертируем finalmask в стандартный fragment и собираем теги outbounds
+        val outboundTags = mutableSetOf<String>()
         val outbounds = cleanObj.optJSONArray("outbounds")
         var fragmentSettings: org.json.JSONObject? = null
         if (outbounds != null) {
             for (i in 0 until outbounds.length()) {
                 val ob = outbounds.optJSONObject(i) ?: continue
+                ob.optString("tag").takeIf { it.isNotEmpty() }?.let { outboundTags.add(it) }
                 val ss = ob.optJSONObject("streamSettings") ?: continue
                 val finalmask = ss.optJSONObject("finalmask")
                 if (finalmask != null) {
@@ -345,11 +377,52 @@ object AngConfigManager {
                     })
                 }
                 outbounds.put(fragOutbound)
+                outboundTags.add("proxyma-fragment")
             }
         }
-        return cleanObj.toString(2)
-    }
 
+        // 4. Чистим routing: убираем несуществующие geosite:/geoip: и битый fallbackTag
+        cleanObj.optJSONObject("routing")?.let { routingObj ->
+            routingObj.optJSONArray("balancers")?.let { balancers ->
+                for (i in 0 until balancers.length()) {
+                    val bal = balancers.optJSONObject(i) ?: continue
+                    val fb = bal.optString("fallbackTag")
+                    if (fb.isNotEmpty() && fb !in outboundTags) {
+                        bal.remove("fallbackTag")
+                    }
+                }
+            }
+            routingObj.optJSONArray("rules")?.let { rules ->
+                val cleanRules = org.json.JSONArray()
+                for (i in 0 until rules.length()) {
+                    val rule = rules.optJSONObject(i) ?: continue
+                    fun filterGeo(arrName: String) {
+                        val arr = rule.optJSONArray(arrName) ?: return
+                        val filtered = org.json.JSONArray()
+                        for (j in 0 until arr.length()) {
+                            val v = arr.optString(j)
+                            if (!v.startsWith("geosite:") && !v.startsWith("geoip:")) {
+                                filtered.put(v)
+                            }
+                        }
+                        if (filtered.length() > 0) rule.put(arrName, filtered) else rule.remove(arrName)
+                    }
+                    filterGeo("domain")
+                    filterGeo("ip")
+                    val hasCondition = rule.has("domain") || rule.has("ip") || rule.has("port") ||
+                        rule.has("network") || rule.has("source") || rule.has("user") ||
+                        rule.has("inboundTag") || rule.has("protocol") || rule.has("attrs")
+                    if (hasCondition) {
+                        cleanRules.put(rule)
+                    }
+                }
+                routingObj.put("rules", cleanRules)
+            }
+        }
+
+        return cleanObj.toString(2)
+        }
+            
     private fun parseCustomConfigServer(server: String?, subid: String, append: Boolean): Int {
         if (server == null) {
             return 0
